@@ -1,0 +1,14 @@
+#ifndef MOTOR_CFG_H
+#define MOTOR_CFG_H
+
+#define MOTOR_COUNT                 4U
+#define MOTOR_PWM_FREQUENCY_HZ      50U
+#define MOTOR_PWM_MIN_PULSE_US      1000U
+#define MOTOR_PWM_MAX_PULSE_US      2000U
+#define MOTOR_PWM_STOP_PULSE_US     MOTOR_PWM_MIN_PULSE_US
+
+#define MOTOR_CURRENT_ADC_CHANNEL   4U
+#define MOTOR_CURRENT_ADC_MAX       4095U
+#define MOTOR_ADC_REFERENCE_MV      3300U
+
+#endif

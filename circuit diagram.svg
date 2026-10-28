@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="836" viewBox="0 0 1500 980" role="img" aria-labelledby="title desc">
+  <title id="title">Sơ đồ đấu dây UAV dùng STM32F103C8T6</title>
+  <desc id="desc">Sơ đồ nguyên lý gọn với dây nguồn, các net SPI, UART, ESC, cảm biến, Raspberry Pi và động cơ.</desc>
+  <defs>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#18212f}
+      .title{font-size:25px;font-weight:700}
+      .sub{font-size:13px;fill:#536174}
+      .section{font-size:12px;font-weight:700;letter-spacing:1px;fill:#536174}
+      .part{fill:#f8fafc;stroke:#26384d;stroke-width:2}
+      .head{font-size:15px;font-weight:700}
+      .pin{font-size:12px}
+      .small{font-size:11px;fill:#536174}
+      .wire{fill:none;stroke:#26384d;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .sig{fill:none;stroke:#176b87;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .pwr{fill:none;stroke:#c33c35;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+      .opt{fill:none;stroke:#9a6b13;stroke-width:1.8;stroke-dasharray:5 4}
+      .tag{fill:#e9f4f7;stroke:#176b87;stroke-width:1.2}
+      .tagp{fill:#fff0ed;stroke:#c33c35;stroke-width:1.2}
+      .tt{font-size:10px;font-weight:700;fill:#155b70}
+      .ttp{font-size:10px;font-weight:700;fill:#a52d28}
+      .dot{fill:#26384d}
+    </style>
+  </defs>
+  <rect width="1500" height="980" fill="#fff"/>
+  <text x="30" y="38" class="title">Sơ đồ đấu dây UAV — STM32F103C8T6</text>
+  <text x="30" y="60" class="sub">Các dây SPI, CS và INT được vẽ nối trực tiếp giữa hai cảm biến và STM32.</text>
+
+  <text x="30" y="90" class="section">PIN VÀ NGUỒN</text>
+  <rect x="30" y="103" width="150" height="100" rx="5" class="part"/>
+  <text x="105" y="130" text-anchor="middle" class="head">LiPo 3S</text>
+  <text x="105" y="151" text-anchor="middle" class="pin">11,1 V danh định</text>
+  <text x="105" y="169" text-anchor="middle" class="pin">12,6 V đầy pin</text>
+  <text x="164" y="154" class="pin">+</text>
+  <text x="34" y="187" class="pin">−</text>
+  <path d="M180 150 H210 V87 H1010 V250 H1180 V270" class="pwr"/>
+  <path d="M30 183 H12 V930 H1450" class="wire"/>
+  <path d="M12 375 H18 M12 698 H18" class="wire"/>
+  <circle cx="210" cy="150" r="3.5" class="dot"/>
+  <text x="670" y="225" class="small">Đường đỏ: VBAT (pin 3S). Đường đậm: GND chung.</text>
+
+  <rect x="245" y="103" width="180" height="145" rx="5" class="part"/>
+  <text x="335" y="127" text-anchor="middle" class="head">Buck 5 V — FC</text>
+  <text x="255" y="153" class="pin">IN+</text><rect x="290" y="137" width="62" height="20" rx="4" class="tagp"/><text x="321" y="151" text-anchor="middle" class="ttp">VBAT</text>
+  <text x="255" y="178" class="pin">IN−</text><rect x="290" y="162" width="62" height="20" rx="4" class="tag"/><text x="321" y="176" text-anchor="middle" class="tt">GND</text>
+  <text x="255" y="207" class="pin">OUT+</text><rect x="300" y="190" width="100" height="20" rx="4" class="tagp"/><text x="350" y="204" text-anchor="middle" class="ttp">+5V_FC</text>
+  <text x="255" y="233" class="pin">OUT−</text><rect x="300" y="216" width="62" height="20" rx="4" class="tag"/><text x="331" y="230" text-anchor="middle" class="tt">GND</text>
+
+  <rect x="455" y="103" width="180" height="145" rx="5" class="part"/>
+  <text x="545" y="127" text-anchor="middle" class="head">Buck 5 V — Pi</text>
+  <text x="465" y="153" class="pin">IN+</text><rect x="500" y="137" width="62" height="20" rx="4" class="tagp"/><text x="531" y="151" text-anchor="middle" class="ttp">VBAT</text>
+  <text x="465" y="178" class="pin">IN−</text><rect x="500" y="162" width="62" height="20" rx="4" class="tag"/><text x="531" y="176" text-anchor="middle" class="tt">GND</text>
+  <text x="465" y="207" class="pin">OUT+</text><rect x="510" y="190" width="100" height="20" rx="4" class="tagp"/><text x="560" y="204" text-anchor="middle" class="ttp">+5V_PI</text>
+  <text x="465" y="233" class="pin">OUT−</text><rect x="510" y="216" width="62" height="20" rx="4" class="tag"/><text x="541" y="230" text-anchor="middle" class="tt">GND</text>
+
+  <text x="30" y="278" class="section">CẢM BIẾN</text>
+  <rect x="30" y="291" width="230" height="255" rx="5" class="part"/>
+  <text x="145" y="316" text-anchor="middle" class="head">ICM-20602</text>
+  <text x="43" y="350" class="pin">VCC</text><line x1="30" y1="346" x2="18" y2="346" class="pwr"/>
+  <text x="43" y="379" class="pin">GND</text><line x1="30" y1="375" x2="18" y2="375" class="wire"/>
+  <text x="43" y="408" class="pin">SCL / SPC</text><line x1="260" y1="404" x2="276" y2="404" class="sig"/>
+  <text x="43" y="437" class="pin">SDA / SDI</text><line x1="260" y1="433" x2="276" y2="433" class="sig"/>
+  <text x="43" y="466" class="pin">SA0 / SDO</text><line x1="260" y1="462" x2="276" y2="462" class="sig"/>
+  <text x="43" y="495" class="pin">CS</text><line x1="260" y1="491" x2="276" y2="491" class="sig"/>
+  <text x="43" y="524" class="pin">INT</text><line x1="260" y1="520" x2="276" y2="520" class="sig"/>
+  <rect x="18" y="336" width="72" height="20" rx="4" class="tagp"/><text x="54" y="350" text-anchor="middle" class="ttp">+3V3</text>
+  <rect x="18" y="365" width="72" height="20" rx="4" class="tag"/><text x="54" y="379" text-anchor="middle" class="tt">GND</text>
+
+  <rect x="30" y="585" width="230" height="285" rx="5" class="part"/>
+  <text x="145" y="610" text-anchor="middle" class="head">BMP388 breakout</text>
+  <text x="43" y="644" class="pin">VIN</text><line x1="30" y1="640" x2="18" y2="640" class="pwr"/>
+  <text x="43" y="673" class="pin">3Vo</text><line x1="260" y1="669" x2="276" y2="669" class="wire"/><text x="280" y="673" class="small">NC</text>
+  <text x="43" y="702" class="pin">GND</text><line x1="30" y1="698" x2="18" y2="698" class="wire"/>
+  <text x="43" y="731" class="pin">SCK</text><line x1="260" y1="727" x2="276" y2="727" class="sig"/>
+  <text x="43" y="760" class="pin">SDI / SDA</text><line x1="260" y1="756" x2="276" y2="756" class="sig"/>
+  <text x="43" y="789" class="pin">SDO</text><line x1="260" y1="785" x2="276" y2="785" class="sig"/>
+  <text x="43" y="818" class="pin">CS</text><line x1="260" y1="814" x2="276" y2="814" class="sig"/>
+  <text x="43" y="847" class="pin">INT</text><line x1="260" y1="843" x2="276" y2="843" class="sig"/>
+  <rect x="18" y="630" width="72" height="20" rx="4" class="tagp"/><text x="54" y="644" text-anchor="middle" class="ttp">+3V3*</text>
+  <rect x="18" y="688" width="72" height="20" rx="4" class="tag"/><text x="54" y="702" text-anchor="middle" class="tt">GND</text>
+
+  <path d="M276 727 H390 V404 M276 756 H430 V433 M276 785 H470 V462 M276 814 H510 V549 M276 843 H550 V578" class="sig"/>
+  <path d="M276 404 H586" class="sig"/>
+  <path d="M276 433 H384 Q390 421 396 433 H586" class="sig"/>
+  <path d="M276 462 H384 Q390 450 396 462 H424 Q430 450 436 462 H586" class="sig"/>
+  <path d="M276 491 H384 Q390 479 396 491 H424 Q430 479 436 491 H464 Q470 479 476 491 H586" class="sig"/>
+  <path d="M276 520 H384 Q390 508 396 520 H424 Q430 508 436 520 H464 Q470 508 476 520 H586" class="sig"/>
+  <path d="M276 549 H384 Q390 537 396 549 H424 Q430 537 436 549 H464 Q470 537 476 549 H504 Q510 537 516 549 H586" class="sig"/>
+  <path d="M276 578 H384 Q390 566 396 578 H424 Q430 566 436 578 H464 Q470 566 476 578 H504 Q510 566 516 578 H544 Q550 566 556 578 H586" class="sig"/>
+  <circle cx="390" cy="404" r="3.5" class="dot"/>
+  <circle cx="430" cy="433" r="3.5" class="dot"/>
+  <circle cx="470" cy="462" r="3.5" class="dot"/>
+  <circle cx="510" cy="549" r="3.5" class="dot"/>
+  <circle cx="550" cy="578" r="3.5" class="dot"/>
+
+  <rect x="600" y="291" width="310" height="555" rx="6" class="part"/>
+  <text x="755" y="319" text-anchor="middle" class="head">STM32F103C8T6 board</text>
+  <text x="620" y="408" class="pin">PA5 / SPI1_SCK</text><line x1="600" y1="404" x2="586" y2="404" class="sig"/>
+  <text x="620" y="466" class="pin">PA6 / SPI1_MISO</text><line x1="600" y1="462" x2="586" y2="462" class="sig"/>
+  <text x="620" y="437" class="pin">PA7 / SPI1_MOSI</text><line x1="600" y1="433" x2="586" y2="433" class="sig"/>
+  <text x="620" y="495" class="pin">PB12 / CS_IMU</text><line x1="600" y1="491" x2="586" y2="491" class="sig"/>
+  <text x="620" y="553" class="pin">PB0 / CS_BARO</text><line x1="600" y1="549" x2="586" y2="549" class="sig"/>
+  <text x="620" y="524" class="pin">PB1 / INT_IMU</text><line x1="600" y1="520" x2="586" y2="520" class="sig"/>
+  <text x="620" y="582" class="pin">PB10 / INT_BARO</text><line x1="600" y1="578" x2="586" y2="578" class="sig"/>
+  <text x="620" y="636" class="pin">PA0 / ESC1</text><line x1="600" y1="632" x2="586" y2="632" class="sig"/>
+  <text x="620" y="665" class="pin">PA1 / ESC2</text><line x1="600" y1="661" x2="586" y2="661" class="sig"/>
+  <text x="620" y="694" class="pin">PA2 / ESC3</text><line x1="600" y1="690" x2="586" y2="690" class="sig"/>
+  <text x="620" y="723" class="pin">PA3 / ESC4</text><line x1="600" y1="719" x2="586" y2="719" class="sig"/>
+  <text x="620" y="752" class="pin">PA4 / ADC_CURR</text><line x1="600" y1="748" x2="586" y2="748" class="opt"/>
+  <text x="620" y="798" class="pin">PA9 / USART1_TX</text><line x1="600" y1="794" x2="586" y2="794" class="sig"/>
+  <text x="620" y="827" class="pin">PA10 / USART1_RX</text><line x1="600" y1="823" x2="586" y2="823" class="sig"/>
+  <text x="890" y="350" text-anchor="end" class="pin">5V_IN</text><line x1="910" y1="346" x2="925" y2="346" class="pwr"/>
+  <text x="890" y="379" text-anchor="end" class="pin">3V3 OUT</text><line x1="910" y1="375" x2="925" y2="375" class="pwr"/>
+  <text x="890" y="408" text-anchor="end" class="pin">GND</text><line x1="910" y1="404" x2="925" y2="404" class="wire"/>
+  <rect x="925" y="336" width="85" height="20" rx="4" class="tagp"/><text x="967" y="350" text-anchor="middle" class="ttp">+5V_FC</text>
+  <rect x="925" y="365" width="85" height="20" rx="4" class="tagp"/><text x="967" y="379" text-anchor="middle" class="ttp">+3V3</text>
+  <rect x="925" y="394" width="85" height="20" rx="4" class="tag"/><text x="967" y="408" text-anchor="middle" class="tt">GND</text>
+  <text x="755" y="870" text-anchor="middle" class="small">PA0–PA3: timer/giao thức ESC cần khớp firmware.</text>
+
+  <rect x="1140" y="270" width="220" height="310" rx="5" class="part"/>
+  <text x="1250" y="296" text-anchor="middle" class="head">ESC 4-in-1</text>
+  <text x="1152" y="330" class="pin">Header tín hiệu (J1)</text>
+  <line x1="1180" y1="250" x2="1180" y2="270" class="pwr"/>
+  <line x1="1230" y1="250" x2="1230" y2="270" class="wire"/>
+  <rect x="1140" y="230" width="80" height="20" rx="4" class="tagp"/><text x="1180" y="244" text-anchor="middle" class="ttp">VBAT</text>
+  <rect x="1230" y="230" width="62" height="20" rx="4" class="tag"/><text x="1261" y="244" text-anchor="middle" class="tt">GND</text>
+  <text x="1152" y="355" class="pin">J1-1 GND</text><line x1="1140" y1="351" x2="1125" y2="351" class="wire"/>
+  <rect x="1043" y="341" width="82" height="20" rx="4" class="tag"/><text x="1084" y="355" text-anchor="middle" class="tt">GND</text>
+  <text x="1152" y="384" class="pin">J1-3 SIG1</text><line x1="1140" y1="380" x2="1125" y2="380" class="sig"/>
+  <rect x="1043" y="370" width="82" height="20" rx="4" class="tag"/><text x="1084" y="384" text-anchor="middle" class="tt">ESC1</text>
+  <text x="1152" y="413" class="pin">J1-4 SIG2</text><line x1="1140" y1="409" x2="1125" y2="409" class="sig"/>
+  <rect x="1043" y="399" width="82" height="20" rx="4" class="tag"/><text x="1084" y="413" text-anchor="middle" class="tt">ESC2</text>
+  <text x="1152" y="442" class="pin">J1-5 SIG3</text><line x1="1140" y1="438" x2="1125" y2="438" class="sig"/>
+  <rect x="1043" y="428" width="82" height="20" rx="4" class="tag"/><text x="1084" y="442" text-anchor="middle" class="tt">ESC3</text>
+  <text x="1152" y="471" class="pin">J1-6 SIG4</text><line x1="1140" y1="467" x2="1125" y2="467" class="sig"/>
+  <rect x="1043" y="457" width="82" height="20" rx="4" class="tag"/><text x="1084" y="471" text-anchor="middle" class="tt">ESC4</text>
+  <text x="1152" y="500" class="pin">J1-8 CURR</text><line x1="1140" y1="496" x2="1125" y2="496" class="opt"/>
+  <rect x="1043" y="486" width="82" height="20" rx="4" class="tag"/><text x="1084" y="500" text-anchor="middle" class="tt">CURR_ADC</text>
+  <text x="1152" y="529" class="pin">J1-7 NC • J1-2 VCC open</text>
+  <text x="1380" y="610" class="section">4 MOTOR</text>
+  <circle cx="1455" cy="350" r="25" class="part"/><text x="1455" y="354" text-anchor="middle" class="pin">M1</text>
+  <circle cx="1455" cy="420" r="25" class="part"/><text x="1455" y="424" text-anchor="middle" class="pin">M2</text>
+  <circle cx="1455" cy="490" r="25" class="part"/><text x="1455" y="494" text-anchor="middle" class="pin">M3</text>
+  <circle cx="1455" cy="560" r="25" class="part"/><text x="1455" y="564" text-anchor="middle" class="pin">M4</text>
+  <path d="M1360 340 H1430 M1360 345 H1430 M1360 350 H1430
+           M1360 410 H1430 M1360 415 H1430 M1360 420 H1430
+           M1360 480 H1430 M1360 485 H1430 M1360 490 H1430
+           M1360 550 H1430 M1360 555 H1430 M1360 560 H1430" class="wire"/>
+
+  <rect x="1140" y="650" width="250" height="190" rx="5" class="part"/>
+  <text x="1265" y="678" text-anchor="middle" class="head">Raspberry Pi 4</text>
+  <text x="1152" y="714" class="pin">5V</text><line x1="1140" y1="710" x2="1125" y2="710" class="pwr"/>
+  <rect x="1043" y="700" width="82" height="20" rx="4" class="tagp"/><text x="1084" y="714" text-anchor="middle" class="ttp">+5V_PI</text>
+  <text x="1152" y="743" class="pin">GND</text><line x1="1140" y1="739" x2="1125" y2="739" class="wire"/>
+  <rect x="1043" y="729" width="82" height="20" rx="4" class="tag"/><text x="1084" y="743" text-anchor="middle" class="tt">GND</text>
+  <text x="1152" y="772" class="pin">RXD</text><line x1="1140" y1="768" x2="1125" y2="768" class="sig"/>
+  <rect x="1043" y="758" width="82" height="20" rx="4" class="tag"/><text x="1084" y="772" text-anchor="middle" class="tt">UART_TX</text>
+  <text x="1152" y="801" class="pin">TXD</text><line x1="1140" y1="797" x2="1125" y2="797" class="sig"/>
+  <rect x="1043" y="787" width="82" height="20" rx="4" class="tag"/><text x="1084" y="801" text-anchor="middle" class="tt">UART_RX</text>
+
+  <text x="30" y="910" class="small">Dấu chấm là điểm nối nhánh; đoạn dây uốn vòng qua dây khác là giao cắt, không nối tại điểm giao.</text>
+  <text x="30" y="950" class="small">Lưu ý: kiểm tra đúng pinout, điện áp/dòng của buck, mức logic ESC và breakout cảm biến trước khi cấp nguồn. Thử khi tháo cánh.</text>
+  <text x="30" y="970" class="small">* Sơ đồ motor chưa gán M1–M4 theo hình học vì cần xác nhận chiều nhìn và mapping ngõ ra ESC/firmware. Mỗi motor nối đủ 3 pha.</text>
+</svg>

@@ -1,0 +1,259 @@
+#include "motor.h"
+
+#include "motor_Cfg.h"
+#include "stm32f10x_adc.h"
+#include "stm32f10x_gpio.h"
+#include "stm32f10x_rcc.h"
+#include "stm32f10x_tim.h"
+
+#define MOTOR_ADC_TIMEOUT 100000UL
+
+static uint8_t motor_initialized;
+static uint8_t motor_adc_initialized;
+
+static uint32_t Motor_GetAPB1TimerClock(void)
+{
+    RCC_ClocksTypeDef clocks;
+
+    RCC_GetClocksFreq(&clocks);
+    if (clocks.HCLK_Frequency == clocks.PCLK1_Frequency)
+    {
+        return clocks.PCLK1_Frequency;
+    }
+
+    return clocks.PCLK1_Frequency * 2U;
+}
+
+static uint8_t Motor_WaitForCalibration(uint8_t reset_calibration)
+{
+    uint32_t timeout = MOTOR_ADC_TIMEOUT;
+
+    if (reset_calibration != 0U)
+    {
+        while ((ADC_GetResetCalibrationStatus(ADC1) == SET) &&
+               (timeout > 0U))
+        {
+            timeout--;
+        }
+    }
+    else
+    {
+        while ((ADC_GetCalibrationStatus(ADC1) == SET) && (timeout > 0U))
+        {
+            timeout--;
+        }
+    }
+
+    if (reset_calibration != 0U)
+    {
+        return (uint8_t)(ADC_GetResetCalibrationStatus(ADC1) == RESET);
+    }
+
+    return (uint8_t)(ADC_GetCalibrationStatus(ADC1) == RESET);
+}
+
+Motor_Status_t Motor_Init(void)
+{
+    uint32_t timer_clock;
+    uint32_t prescaler;
+    GPIO_InitTypeDef gpio;
+    TIM_TimeBaseInitTypeDef timer;
+    TIM_OCInitTypeDef output_compare;
+    ADC_InitTypeDef adc;
+
+    motor_initialized = 0U;
+    motor_adc_initialized = 0U;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_ADC1,
+                           ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
+
+    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    GPIO_Init(GPIOA, &gpio);
+
+    timer_clock = Motor_GetAPB1TimerClock();
+    if ((timer_clock < 1000000UL) ||
+        ((timer_clock % 1000000UL) != 0U) ||
+        ((1000000UL / MOTOR_PWM_FREQUENCY_HZ) > 65536UL))
+    {
+        return MOTOR_ERR_CLOCK;
+    }
+    prescaler = (timer_clock / 1000000UL) - 1UL;
+
+    TIM_TimeBaseStructInit(&timer);
+    timer.TIM_Prescaler = (uint16_t)prescaler;
+    timer.TIM_CounterMode = TIM_CounterMode_Up;
+    timer.TIM_Period =
+        (uint16_t)((1000000UL / MOTOR_PWM_FREQUENCY_HZ) - 1UL);
+    timer.TIM_ClockDivision = TIM_CKD_DIV1;
+    TIM_TimeBaseInit(TIM2, &timer);
+
+    TIM_OCStructInit(&output_compare);
+    output_compare.TIM_OCMode = TIM_OCMode_PWM1;
+    output_compare.TIM_OutputState = TIM_OutputState_Enable;
+    output_compare.TIM_Pulse = MOTOR_PWM_STOP_PULSE_US;
+    output_compare.TIM_OCPolarity = TIM_OCPolarity_High;
+    TIM_OC1Init(TIM2, &output_compare);
+    TIM_OC2Init(TIM2, &output_compare);
+    TIM_OC3Init(TIM2, &output_compare);
+    TIM_OC4Init(TIM2, &output_compare);
+    TIM_OC1PreloadConfig(TIM2, TIM_OCPreload_Enable);
+    TIM_OC2PreloadConfig(TIM2, TIM_OCPreload_Enable);
+    TIM_OC3PreloadConfig(TIM2, TIM_OCPreload_Enable);
+    TIM_OC4PreloadConfig(TIM2, TIM_OCPreload_Enable);
+    TIM_ARRPreloadConfig(TIM2, ENABLE);
+    TIM_Cmd(TIM2, ENABLE);
+    motor_initialized = 1U;
+
+    gpio.GPIO_Pin = GPIO_Pin_4;
+    gpio.GPIO_Mode = GPIO_Mode_AIN;
+    GPIO_Init(GPIOA, &gpio);
+
+    RCC_ADCCLKConfig(RCC_PCLK2_Div6);
+    ADC_StructInit(&adc);
+    adc.ADC_Mode = ADC_Mode_Independent;
+    adc.ADC_ScanConvMode = DISABLE;
+    adc.ADC_ContinuousConvMode = DISABLE;
+    adc.ADC_ExternalTrigConv = ADC_ExternalTrigConv_None;
+    adc.ADC_DataAlign = ADC_DataAlign_Right;
+    adc.ADC_NbrOfChannel = 1U;
+    ADC_Init(ADC1, &adc);
+    ADC_RegularChannelConfig(ADC1,
+                             MOTOR_CURRENT_ADC_CHANNEL,
+                             1U,
+                             ADC_SampleTime_239Cycles5);
+    ADC_Cmd(ADC1, ENABLE);
+
+    ADC_ResetCalibration(ADC1);
+    if (Motor_WaitForCalibration(1U) == 0U)
+    {
+        return MOTOR_ERR_ADC_TIMEOUT;
+    }
+
+    ADC_StartCalibration(ADC1);
+    if (Motor_WaitForCalibration(0U) == 0U)
+    {
+        return MOTOR_ERR_ADC_TIMEOUT;
+    }
+
+    motor_adc_initialized = 1U;
+    return MOTOR_OK;
+}
+
+
+Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
+{
+    if (motor_initialized == 0U)
+    {
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+
+    if (channel >= MOTOR_CHANNEL_COUNT)
+    {
+        return MOTOR_ERR_CHANNEL;
+    }
+    if ((pulse_us < MOTOR_PWM_MIN_PULSE_US) ||
+        (pulse_us > MOTOR_PWM_MAX_PULSE_US))
+    {
+        return MOTOR_ERR_PULSE_RANGE;
+    }
+
+    switch (channel)
+    {
+        case MOTOR_CH1:
+            TIM_SetCompare1(TIM2, pulse_us);
+            break;
+        case MOTOR_CH2:
+            TIM_SetCompare2(TIM2, pulse_us);
+            break;
+        case MOTOR_CH3:
+            TIM_SetCompare3(TIM2, pulse_us);
+            break;
+        case MOTOR_CH4:
+            TIM_SetCompare4(TIM2, pulse_us);
+            break;
+        default:
+            return MOTOR_ERR_CHANNEL;
+    }
+
+    return MOTOR_OK;
+}
+
+Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us)
+{
+    Motor_Status_t status;
+    Motor_Channel_t channel;
+
+    for (channel = MOTOR_CH1; channel < MOTOR_CHANNEL_COUNT; channel++)
+    {
+        status = Motor_SetPulseUs(channel, pulse_us);
+        if (status != MOTOR_OK)
+        {
+            return status;
+        }
+    }
+
+    return MOTOR_OK;
+}
+
+void Motor_Stop(void)
+{
+    if (motor_initialized != 0U)
+    {
+        (void)Motor_SetAllPulseUs(MOTOR_PWM_STOP_PULSE_US);
+    }
+}
+
+Motor_Status_t Motor_ReadCurrentRaw(uint16_t *raw_value)
+{
+    uint32_t timeout = MOTOR_ADC_TIMEOUT;
+
+    if (raw_value == 0)
+    {
+        return MOTOR_ERR_ARGUMENT;
+    }
+    if (motor_adc_initialized == 0U)
+    {
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+
+    ADC_ClearFlag(ADC1, ADC_FLAG_EOC);
+    ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+    while ((ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC) == RESET) &&
+           (timeout > 0U))
+    {
+        timeout--;
+    }
+    if (timeout == 0U)
+    {
+        return MOTOR_ERR_ADC_TIMEOUT;
+    }
+
+    *raw_value = (uint16_t)(ADC_GetConversionValue(ADC1) &
+                            MOTOR_CURRENT_ADC_MAX);
+    return MOTOR_OK;
+}
+
+Motor_Status_t Motor_ReadCurrentMillivolts(uint16_t *millivolts)
+{
+    uint16_t raw_value;
+    Motor_Status_t status;
+
+    if (millivolts == 0)
+    {
+        return MOTOR_ERR_ARGUMENT;
+    }
+
+    status = Motor_ReadCurrentRaw(&raw_value);
+    if (status != MOTOR_OK)
+    {
+        return status;
+    }
+
+    *millivolts = (uint16_t)(((uint32_t)raw_value *
+                              MOTOR_ADC_REFERENCE_MV) /
+                             MOTOR_CURRENT_ADC_MAX);
+    return MOTOR_OK;
+}
