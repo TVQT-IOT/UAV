@@ -69,6 +69,25 @@ UART_Status_t UART_WriteChar(char character)
     return UART_OK;
 }
 
+UART_Status_t UART_TryReadChar(char *character)
+{
+    if (uart_initialized == 0U)
+    {
+        return UART_ERR_NOT_INITIALIZED;
+    }
+    if (character == 0)
+    {
+        return UART_ERR_ARGUMENT;
+    }
+    if (USART_GetFlagStatus(USART1, USART_FLAG_RXNE) == RESET)
+    {
+        return UART_ERR_NO_DATA;
+    }
+
+    *character = (char)(uint8_t)USART_ReceiveData(USART1);
+    return UART_OK;
+}
+
 UART_Status_t UART_WriteString(const char *text)
 {
     UART_Status_t status;

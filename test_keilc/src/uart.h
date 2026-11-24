@@ -9,10 +9,12 @@ typedef enum
     UART_ERR_NOT_INITIALIZED,
     UART_ERR_TIMEOUT,
     UART_ERR_ARGUMENT,
-    UART_ERR_RANGE
+    UART_ERR_RANGE,
+    UART_ERR_NO_DATA
 } UART_Status_t;
 
 UART_Status_t UART_Init(uint32_t baud_rate);
+UART_Status_t UART_TryReadChar(char *character);
 UART_Status_t UART_WriteChar(char character);
 UART_Status_t UART_WriteString(const char *text);
 UART_Status_t UART_WriteUInt32(uint32_t value);

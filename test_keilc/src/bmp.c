@@ -10,30 +10,29 @@ typedef struct
 {
     uint16_t t1;
     uint16_t t2;
-    int8_t t3;
-    uint16_t p1;
-    uint16_t p2;
-    int8_t p3;
-    int8_t p4;
+    int8_t   t3;
+    int16_t  p1;
+    int16_t  p2;
+    int8_t   p3;
+    int8_t   p4;
     uint16_t p5;
     uint16_t p6;
-    int8_t p7;
-    int8_t p8;
-    int16_t p9;
-    int8_t p10;
-    int8_t p11;
+    int8_t   p7;
+    int8_t   p8;
+    int16_t  p9;
+    int8_t   p10;
+    int8_t   p11;
 } BMP_Calibration_t;
 
 static BMP_Calibration_t bmp_calibration;
 static uint8_t bmp_initialized;
 static float bmp_sea_level_pressure_pa = BMP_DEFAULT_SEA_LEVEL_PRESSURE_PA;
-static float bmp_temperature_linear;
+static int64_t bmp_temperature_linear;
 
 static uint16_t BMP_U16(const uint8_t *data)
 {
     return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8));
 }
-
 
 static int16_t BMP_S16(const uint8_t *data)
 {
@@ -47,6 +46,7 @@ static uint8_t BMP_ReadRegisters(uint8_t reg, uint8_t *data, uint8_t length)
     uint8_t success = 1U;
 
     SPIBus_Select(SPI_BUS_DEVICE_BMP);
+    /* BMP388 requires address byte + 1 dummy byte in SPI read mode */
     if (SPIBus_Transfer((uint8_t)(reg | 0x80U), &received) == 0U)
     {
         success = 0U;
@@ -89,18 +89,18 @@ static uint8_t BMP_WriteRegister(uint8_t reg, uint8_t value)
 
 static void BMP_LoadCalibration(const uint8_t *raw)
 {
-    bmp_calibration.t1 = BMP_U16(&raw[0]);
-    bmp_calibration.t2 = BMP_U16(&raw[2]);
-    bmp_calibration.t3 = (int8_t)raw[4];
-    bmp_calibration.p1 = BMP_U16(&raw[5]);
-    bmp_calibration.p2 = BMP_U16(&raw[7]);
-    bmp_calibration.p3 = (int8_t)raw[9];
-    bmp_calibration.p4 = (int8_t)raw[10];
-    bmp_calibration.p5 = BMP_U16(&raw[11]);
-    bmp_calibration.p6 = BMP_U16(&raw[13]);
-    bmp_calibration.p7 = (int8_t)raw[15];
-    bmp_calibration.p8 = (int8_t)raw[16];
-    bmp_calibration.p9 = BMP_S16(&raw[17]);
+    bmp_calibration.t1  = BMP_U16(&raw[0]);
+    bmp_calibration.t2  = BMP_U16(&raw[2]);
+    bmp_calibration.t3  = (int8_t)raw[4];
+    bmp_calibration.p1  = BMP_S16(&raw[5]);
+    bmp_calibration.p2  = BMP_S16(&raw[7]);
+    bmp_calibration.p3  = (int8_t)raw[9];
+    bmp_calibration.p4  = (int8_t)raw[10];
+    bmp_calibration.p5  = BMP_U16(&raw[11]);
+    bmp_calibration.p6  = BMP_U16(&raw[13]);
+    bmp_calibration.p7  = (int8_t)raw[15];
+    bmp_calibration.p8  = (int8_t)raw[16];
+    bmp_calibration.p9  = BMP_S16(&raw[17]);
     bmp_calibration.p10 = (int8_t)raw[19];
     bmp_calibration.p11 = (int8_t)raw[20];
 }
@@ -109,83 +109,84 @@ static uint8_t BMP_CalibrationIsValid(void)
 {
     return (uint8_t)((bmp_calibration.t1 != 0U) &&
                      (bmp_calibration.t2 != 0U) &&
-                     (bmp_calibration.p1 != 0U) &&
-                     (bmp_calibration.p2 != 0U));
+                     (bmp_calibration.p1 != 0) &&
+                     (bmp_calibration.p2 != 0));
 }
 
 static float BMP_CompensateTemperature(uint32_t raw_temperature)
 {
-    float partial1;
-    float partial2;
-    float partial3;
+    uint64_t partial1;
+    uint64_t partial2;
+    uint64_t partial3;
+    int64_t partial4;
+    int64_t partial5;
 
-    partial1 = (float)raw_temperature -
-               ((float)bmp_calibration.t1 / 256.0f);
-    partial2 = partial1 * ((float)bmp_calibration.t2 / 1073741824.0f);
-    partial3 = partial1 * partial1 *
-               ((float)bmp_calibration.t3 / 281474976710656.0f);
-    bmp_temperature_linear = partial2 + partial3;
+    partial1 = (uint64_t)(raw_temperature -
+                          (256U * (uint64_t)bmp_calibration.t1));
+    partial2 = (uint64_t)bmp_calibration.t2 * partial1;
+    partial3 = partial1 * partial1;
+    partial4 = (int64_t)partial3 * (int64_t)bmp_calibration.t3;
+    partial5 = (int64_t)((int64_t)(partial2 * 262144U) + partial4);
+    bmp_temperature_linear = partial5 / 4294967296LL;
 
-    return bmp_temperature_linear;
+    return (float)((bmp_temperature_linear * 25LL) / 16384LL) / 100.0f;
 }
 
 static float BMP_CompensatePressure(uint32_t raw_pressure)
 {
-    float temperature = bmp_temperature_linear;
-    float temperature_squared = temperature * temperature;
-    float temperature_cubed = temperature_squared * temperature;
-    float pressure = (float)raw_pressure;
-    float pressure_squared = pressure * pressure;
-    float pressure_cubed = pressure_squared * pressure;
-    float p1;
-    float p2;
-    float p3;
-    float p4;
-    float p5;
-    float p6;
-    float p7;
-    float p8;
-    float p9;
-    float p10;
-    float p11;
-    float offset;
-    float sensitivity;
+    int64_t partial1;
+    int64_t partial2;
+    int64_t partial3;
+    int64_t partial4;
+    int64_t partial5;
+    int64_t partial6;
+    int64_t offset;
+    int64_t sensitivity;
+    uint64_t compensated_pressure;
 
-    p1 = ((float)bmp_calibration.p1 - 16384.0f) / 1048576.0f;
-    p2 = ((float)bmp_calibration.p2 - 16384.0f) / 536870912.0f;
-    p3 = (float)bmp_calibration.p3 / 4294967296.0f;
-    p4 = (float)bmp_calibration.p4 / 137438953472.0f;
-    p5 = (float)bmp_calibration.p5 * 8.0f;
-    p6 = (float)bmp_calibration.p6 / 64.0f;
-    p7 = (float)bmp_calibration.p7 / 256.0f;
-    p8 = (float)bmp_calibration.p8 / 32768.0f;
-    p9 = (float)bmp_calibration.p9 / 281474976710656.0f;
-    p10 = (float)bmp_calibration.p10 / 281474976710656.0f;
-    p11 = (float)bmp_calibration.p11 / 36893488147419103232.0f;
+    partial1 = bmp_temperature_linear * bmp_temperature_linear;
+    partial2 = partial1 / 64;
+    partial3 = (partial2 * bmp_temperature_linear) / 256;
+    partial4 = ((int64_t)bmp_calibration.p8 * partial3) / 32;
+    partial5 = ((int64_t)bmp_calibration.p7 * partial1) * 16;
+    partial6 = ((int64_t)bmp_calibration.p6 * bmp_temperature_linear) *
+               4194304;
+    offset = ((int64_t)bmp_calibration.p5 * 140737488355328LL) +
+             partial4 + partial5 + partial6;
 
-    offset = p5 + (p6 * temperature) +
-             (p7 * temperature_squared) + (p8 * temperature_cubed);
-    sensitivity = p1 + (p2 * temperature) +
-                  (p3 * temperature_squared) + (p4 * temperature_cubed);
+    partial2 = ((int64_t)bmp_calibration.p4 * partial3) / 32;
+    partial4 = ((int64_t)bmp_calibration.p3 * partial1) * 4;
+    partial5 = ((int64_t)bmp_calibration.p2 - 16384) *
+               bmp_temperature_linear * 2097152;
+    sensitivity = (((int64_t)bmp_calibration.p1 - 16384) *
+                   70368744177664LL) +
+                  partial2 + partial4 + partial5;
 
-    return offset + (pressure * sensitivity) +
-           (p9 * pressure_squared) + (p10 * pressure_cubed) +
-           (p11 * pressure_cubed * pressure);
+    partial1 = (sensitivity / 16777216) * (int64_t)raw_pressure;
+    partial2 = (int64_t)bmp_calibration.p10 * bmp_temperature_linear;
+    partial3 = partial2 + (65536LL * bmp_calibration.p9);
+    partial4 = (partial3 * (int64_t)raw_pressure) / 8192;
+    partial5 = ((int64_t)raw_pressure * (partial4 / 10)) / 512;
+    partial5 *= 10;
+
+    partial6 = (int64_t)((uint64_t)raw_pressure * raw_pressure);
+    partial2 = ((int64_t)bmp_calibration.p11 * partial6) / 65536;
+    partial3 = (partial2 * (int64_t)raw_pressure) / 128;
+    partial4 = (offset / 4) + partial1 + partial5 + partial3;
+    compensated_pressure =
+        ((uint64_t)partial4 * 25U) / 1099511627776ULL;
+
+    return (float)((double)compensated_pressure / 100.0);
 }
 
 BMP_Status_t BMP_Init(void)
 {
     uint8_t chip_id;
+    uint8_t sensor_error;
     uint8_t raw_calibration[BMP_CALIB_DATA_BYTES];
 
     bmp_initialized = 0U;
     SPIBus_Init();
-
-    if (BMP_WriteRegister(BMP_REG_CMD, 0xB6U) == 0U)
-    {
-        return BMP_ERR_BUS;
-    }
-    Board_DelayMs(5U);
 
     if (BMP_ReadRegisters(BMP_REG_CHIP_ID, &chip_id, 1U) == 0U)
     {
@@ -194,6 +195,22 @@ BMP_Status_t BMP_Init(void)
     if (chip_id != BMP_CHIP_ID_VALUE)
     {
         return BMP_ERR_ID;
+    }
+
+    /* Soft-reset BMP388 */
+    if (BMP_WriteRegister(BMP_REG_CMD, 0xB6U) == 0U)
+    {
+        return BMP_ERR_BUS;
+    }
+    Board_DelayMs(10U);
+
+    if (BMP_ReadRegisters(BMP_REG_ERR, &sensor_error, 1U) == 0U)
+    {
+        return BMP_ERR_BUS;
+    }
+    if ((sensor_error & 0x07U) != 0U)
+    {
+        return BMP_ERR_SENSOR;
     }
 
     if (BMP_ReadRegisters(BMP_REG_CALIB_DATA,
@@ -208,7 +225,8 @@ BMP_Status_t BMP_Init(void)
         return BMP_ERR_CALIBRATION;
     }
 
-    if ((BMP_WriteRegister(BMP_REG_OSR, 0x12U) == 0U) ||
+    /* OSR: press x4, temp x2 (0x0A) | ODR: 25 Hz (0x03) | IIR coeff 3 (0x04) | Normal mode (0x33) */
+    if ((BMP_WriteRegister(BMP_REG_OSR, 0x0AU) == 0U) ||
         (BMP_WriteRegister(BMP_REG_ODR, 0x03U) == 0U) ||
         (BMP_WriteRegister(BMP_REG_CONFIG, 0x04U) == 0U) ||
         (BMP_WriteRegister(BMP_REG_PWR_CTRL, 0x33U) == 0U))
@@ -216,7 +234,7 @@ BMP_Status_t BMP_Init(void)
         return BMP_ERR_BUS;
     }
 
-    Board_DelayMs(10U);
+    Board_DelayMs(20U);
     bmp_initialized = 1U;
     return BMP_OK;
 }

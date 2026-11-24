@@ -8,6 +8,7 @@ typedef enum
     BMP_OK = 0,
     BMP_ERR_BUS,
     BMP_ERR_ID,
+    BMP_ERR_SENSOR,
     BMP_ERR_CALIBRATION,
     BMP_ERR_NOT_INITIALIZED,
     BMP_ERR_ARGUMENT,

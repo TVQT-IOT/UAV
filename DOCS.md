@@ -84,9 +84,9 @@ BMP388 hỗ trợ SPI và I²C. Khi đấu nối, chọn một giao tiếp và n
 
 Xem [circuit diagram.md](./circuit%20diagram.md) để tham khảo phương án nối cảm biến, ESC, nguồn và Raspberry Pi với STM32F103C8T6. Vị trí motor cần đọc theo hướng bo mạch trong hình ESC; pinout và cách đấu nối thực tế vẫn phải xác minh theo đúng phiên bản linh kiện.
 
-## 5. Tham khảo kết nối SPI cho BMP388 và ICM-20602
+## 5. Kết nối và chạy thử ICM-20602
 
-Bảng dưới đây ghi lại kết nối của bài test cảm biến; driver `sensor_test.c` được dùng bởi target `2 - ICM BMP` ở mục 6.
+Bài test hiện tại chỉ khởi tạo ICM-20602; BMP388 không được khởi tạo và không cần nối để chạy test này.
 
 | STM32F103C8T6 | Nối tới |
 |---|---|
@@ -94,52 +94,40 @@ Bảng dưới đây ghi lại kết nối của bài test cảm biến; driver 
 | PA6 (SPI1_MISO) | SA0/SDO của ICM-20602 |
 | PA7 (SPI1_MOSI) | SDA/SDI của ICM-20602 |
 | PB12 | CS của ICM-20602 |
-| PB13 (SPI2_SCK) | SCK của BMP388 |
-| PB14 (SPI2_MISO) | SDO của BMP388 |
-| PB15 (SPI2_MOSI) | SDI của BMP388 |
-| PB0 | CS của BMP388 |
 | PA9 (USART1_TX) | RX của bộ chuyển USB–UART 3,3 V |
 | PA10 (USART1_RX) | TX của bộ chuyển USB–UART 3,3 V |
 | GND | GND chung |
 
-Trong bài test cảm biến, ICM dùng SPI1 và BMP388 dùng SPI2 độc lập; các dây SCK/MISO/MOSI của hai cảm biến không nối chung. Driver ICM trong `icm.c`/`icm.h` dùng SPI mode 0, tự khởi tạo chân PA5/PA6/PA7 và CS PB12, reset cảm biến rồi kiểm tra `WHO_AM_I`. Gọi `ICM_Init()` một lần khi khởi động, sau đó gọi `ICM_Read()` để lấy gia tốc theo g, gyro theo °/s và nhiệt độ theo °C; `ICM_ReadRaw()` trả về dữ liệu ADC thô. Kiểm tra giá trị trả về là `ICM_OK` trước khi sử dụng dữ liệu.
+Target `test` trong `test_keilc\RTE\UAV.uvprojx` dùng SPI1 mode 0, reset ICM rồi kiểm tra `WHO_AM_I`. Gọi `ICM_Init()` một lần khi khởi động, sau đó đọc gia tốc, nhiệt độ và gyro bằng `ICM_Read()`. UART1 xuất dữ liệu mỗi 250 ms, gồm cả giá trị đã quy đổi và số đếm thô (raw); cấu hình serial là 115200 baud, 8-N-1.
 
-- BMP388 phải trả về chip ID `0x50`.
 - ICM-20602 phải trả về `WHO_AM_I = 0x12`.
 - Cấu hình ICM-20602 ở dải gia tốc ±2 g và con quay ±250 °/s; giá trị in ra là `Accel [g]`, `Gyro [dps]` và `Temperature [C]`.
 - Khi để yên trên mặt phẳng, một trục gia tốc thường gần ±1 g tùy chiều đặt cảm biến; các trục gyro nên gần 0 °/s. Nghiêng hoặc xoay cảm biến để xác nhận số đo thay đổi.
 
 Nếu ID không khớp, kiểm tra nguồn và GND chung, dây SPI, chân CS, mức logic 3,3 V và chế độ SPI. Xác nhận đúng model cảm biến/module trước khi kết luận thiết bị hỏng. Không nối chân VCC của bộ USB–UART nếu board đã có nguồn.
 
-## 6. Ba bài test bằng Keil uVision
+## 6. Chạy thử motor bằng Keil uVision
 
-Mở `UAV.uvprojx`, chọn target cần kiểm tra rồi Build và nạp bằng ST-Link. Ba target dùng chung UART1 ở 115200 baud (PA9 TX, PA10 RX):
+Target `test` trong `test_keilc\RTE\UAV.uvprojx` phát PWM 50 Hz từ TIM2 tới bốn ESC. Tín hiệu PWM có độ rộng xung 1000–2000 µs; cấu hình thử bench giới hạn tối đa 1500 µs. Build và nạp bằng ST-Link. ESC phải được cấu hình nhận PWM.
 
-| Target | Chức năng |
+| Motor | Chân tín hiệu STM32 |
 |---|---|
-| `1 - Motor don` | Bài test PWM 50 Hz cũ, chỉ phát mức tối thiểu tới PA0. |
-| `2 - ICM BMP` | Đọc ICM-20602 và BMP388 trên hai bus SPI riêng. |
-| `3 - Dong bo 4 motor` | Phát DShot300 đồng bộ tới bốn ESC qua PA0–PA3; điều khiển mức ga thử bằng UART. |
+| 1 | PA0 |
+| 2 | PA1 |
+| 3 | PA2 |
+| 4 | PA3 |
 
-### Target 1: bài test PWM cũ
-
-Target 1 giữ nguyên bài test PWM cũ: PA0 phát 50 Hz ở 1000 µs. Target này không dùng DShot; ưu tiên target 3 cho ESC MAMBA F40 MK2.
-
-### Target 3: chạy thử DShot300 đồng bộ bốn motor
-
-Target 3 liên tục gửi các khung DShot300 cùng một giá trị ga tới PA0–PA3 (Motor 1–4); giá trị 0 được gửi lặp khi dừng. Sau khi nạp firmware, mở UART1 ở 115200 baud, 8-N-1; firmware gửi lệnh dừng trong 3 giây. Khi có thông báo `Ready`, gửi:
+Nối dây tín hiệu ESC 1/2/3/4 lần lượt tới PA0/PA1/PA2/PA3. Nối GND tín hiệu STM32–ESC chung. UART1 dùng 115200 baud, 8-N-1: TX adapter → PA10/RX STM32, RX adapter → PA9/TX STM32, GND chung. Mở terminal UART và gửi từng lệnh:
 
 | Lệnh | Tác dụng |
 |---|---|
-| `s` | Đặt cả bốn motor ở giá trị DShot 100 để bắt đầu thử. |
-| `+` | Tăng 25 giá trị DShot đồng thời, tối đa 500. Từ mức 100 cần 16 lần nhấn để tới mức 500. |
-| `-` | Giảm 25; khi xuống dưới 48 thì dừng motor. |
-| `0` | Gửi lệnh dừng tới cả bốn motor. |
+| `a` | Chọn chế độ cả bốn motor và dừng tất cả. Lần `+` đầu áp dụng đồng thời các xung bench đã đo: M1=1165, M2=1150, M3=1165, M4=1343 µs. Các lần `+`/`-` tiếp theo tăng/giảm cùng một offset 1 µs cho cả bốn bằng ramp mềm. |
+| `s` | Chọn chế độ thử riêng một motor và dừng tất cả. |
+| `1`–`4` | Chọn motor 1–4. Đổi lựa chọn sẽ dừng trước đó; nhập số trong chế độ cả bốn sẽ dừng tất cả và chuyển sang thử riêng. |
+| `+` hoặc `=` | Ở chế độ riêng, lần đầu áp dụng ngưỡng đã đo của motor đang chọn; các lần sau tăng 1 µs. Ở chế độ `a`, lần đầu áp dụng các ngưỡng riêng đồng thời; các lần sau tăng offset 1 µs. Giới hạn xung lớn nhất là 1500 µs. |
+| `-` hoặc `_` | Giảm xung 1 µs; chế độ riêng dừng tại 1000 µs, còn chế độ `a` dừng cả bốn khi đã về ngưỡng khởi động hoặc thấp hơn một bước. |
+| `0` hoặc phím cách | Dừng tất cả motor ngay lập tức. |
 
-Nếu không nhận thêm lệnh trong 10 giây, firmware tự gửi lệnh dừng. Gửi lệnh qua USB–UART 3,3 V: TX adapter → PA10/RX STM32, RX adapter → PA9/TX STM32, GND chung. Mức ga cần để motor bắt đầu quay tùy motor, ESC và cấu hình BLHeli_S; nếu mức 100 chưa quay, tăng từng bước bằng `+`. Bài test không đo RPM và không phải firmware điều khiển bay.
+Khi khởi động, firmware giữ xung tối thiểu 1000 µs trong 2 giây để ESC arm; sau đó UART báo `UAV UART READY`. Lần khởi động đầu tiên ở chế độ `ALL` áp dụng các ngưỡng đo đồng thời để giảm độ trễ giữa các motor; những lần tăng/giảm tiếp theo dùng ramp tối đa 5 µs mỗi 5 ms lên và 10 µs mỗi 5 ms xuống. Lệnh dừng khẩn cấp đặt ngay tất cả đầu ra về 1000 µs. Telemetry mỗi 250 ms hiển thị xung thực tế/mục tiêu (µs) của motor đang chọn hoặc cả bốn motor ở chế độ `ALL`. Các ngưỡng riêng ở chế độ bench là số đo thực nghiệm, không bảo đảm cùng RPM/lực đẩy và **không dùng để bay**.
 
-### Target 2: cảm biến
-
-Target này đọc ICM-20602 trên SPI1 (`PA5/PA6/PA7`, CS `PB12`) và BMP388 trên SPI2 (`PB13/PB14/PB15`, CS `PB0`). Kết quả được in mỗi 100 ms qua UART1. Giá trị áp suất và nhiệt độ BMP là số đếm ADC thô, chưa hiệu chuẩn sang đơn vị vật lý.
-
-Với bài motor, nối chung GND giữa STM32 và ESC, kiểm tra đúng chân tín hiệu; không cấp nguồn motor từ GPIO. ESC MAMBA F40 MK2 không có BEC, nên cần nguồn 5 V riêng phù hợp cho STM32 và Raspberry Pi. ESC hỗ trợ pin 3–6S; nếu dùng pin 6S, lắp tụ 470 µF / 35 V đúng cực vào pad nguồn pin của ESC như khuyến nghị nhà sản xuất. **Tháo toàn bộ cánh quạt và cố định motor/khung trước khi cấp nguồn hoặc gửi lệnh chạy.** Target 3 giới hạn ga DShot ở 500 cho thử bench; xác nhận đúng firmware, cấu hình arm và thứ tự đầu ra ESC trước khi thử. Đây không phải firmware điều khiển bay.
+Cấu hình clock hiện tại trong `system_stm32f10x.c` giả định thạch anh HSE 8 MHz để chạy CPU ở 72 MHz. Xác nhận tần số thạch anh trên đúng board và bảo đảm `HSE_VALUE` khớp; `SystemCoreClockUpdate()` tính theo cấu hình, không đo tần số thạch anh thực tế. Tín hiệu ESC phải là ngõ vào tương thích mức logic 3,3 V; không để tín hiệu bị kéo lên 5 V hoặc bị ESC đẩy ngược vào GPIO. Điện trở nối tiếp 100–330 Ω có thể giúp hạn chế dòng xung, nhưng không thay thế mạch chuyển mức/bảo vệ nếu tín hiệu vượt mức cho phép. Đi dây GND tín hiệu chung và tránh cho dòng motor công suất chạy qua đường mass logic. **Tháo toàn bộ cánh quạt, cố định khung và sẵn sàng ngắt pin trước khi cấp nguồn hoặc gửi lệnh chạy.** ESC MAMBA F40 MK2 không có BEC; dùng nguồn phù hợp riêng cho STM32/Raspberry Pi.

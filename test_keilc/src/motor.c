@@ -1,5 +1,6 @@
 #include "motor.h"
 
+#include "board.h"
 #include "motor_Cfg.h"
 #include "stm32f10x_adc.h"
 #include "stm32f10x_gpio.h"
@@ -10,6 +11,9 @@
 
 static uint8_t motor_initialized;
 static uint8_t motor_adc_initialized;
+static uint16_t motor_pulse_us[MOTOR_COUNT];
+static uint16_t motor_target_pulse_us[MOTOR_COUNT];
+static uint32_t motor_last_ramp_tick;
 
 static uint32_t Motor_GetAPB1TimerClock(void)
 {
@@ -35,21 +39,57 @@ static uint8_t Motor_WaitForCalibration(uint8_t reset_calibration)
         {
             timeout--;
         }
-    }
-    else
-    {
-        while ((ADC_GetCalibrationStatus(ADC1) == SET) && (timeout > 0U))
-        {
-            timeout--;
-        }
-    }
-
-    if (reset_calibration != 0U)
-    {
         return (uint8_t)(ADC_GetResetCalibrationStatus(ADC1) == RESET);
     }
 
+    while ((ADC_GetCalibrationStatus(ADC1) == SET) && (timeout > 0U))
+    {
+        timeout--;
+    }
     return (uint8_t)(ADC_GetCalibrationStatus(ADC1) == RESET);
+}
+
+static void Motor_SetCompare(Motor_Channel_t channel, uint16_t pulse_us)
+{
+    switch (channel)
+    {
+        case MOTOR_CH1:
+            TIM_SetCompare1(TIM2, pulse_us);
+            break;
+        case MOTOR_CH2:
+            TIM_SetCompare2(TIM2, pulse_us);
+            break;
+        case MOTOR_CH3:
+            TIM_SetCompare3(TIM2, pulse_us);
+            break;
+        case MOTOR_CH4:
+            TIM_SetCompare4(TIM2, pulse_us);
+            break;
+        default:
+            break;
+    }
+}
+
+static uint16_t Motor_ApproachPulse(uint16_t current,
+                                   uint16_t target,
+                                   uint16_t step)
+{
+    uint16_t distance;
+
+    if (current == target)
+    {
+        return current;
+    }
+
+    distance = (current < target) ?
+        (uint16_t)(target - current) : (uint16_t)(current - target);
+    if (distance <= step)
+    {
+        return target;
+    }
+
+    return (current < target) ?
+        (uint16_t)(current + step) : (uint16_t)(current - step);
 }
 
 Motor_Status_t Motor_Init(void)
@@ -60,9 +100,15 @@ Motor_Status_t Motor_Init(void)
     TIM_TimeBaseInitTypeDef timer;
     TIM_OCInitTypeDef output_compare;
     ADC_InitTypeDef adc;
+    uint8_t channel;
 
     motor_initialized = 0U;
     motor_adc_initialized = 0U;
+    for (channel = 0U; channel < MOTOR_COUNT; channel++)
+    {
+        motor_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+        motor_target_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+    }
 
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_ADC1,
                            ENABLE);
@@ -105,7 +151,6 @@ Motor_Status_t Motor_Init(void)
     TIM_OC4PreloadConfig(TIM2, TIM_OCPreload_Enable);
     TIM_ARRPreloadConfig(TIM2, ENABLE);
     TIM_Cmd(TIM2, ENABLE);
-    motor_initialized = 1U;
 
     gpio.GPIO_Pin = GPIO_Pin_4;
     gpio.GPIO_Mode = GPIO_Mode_AIN;
@@ -139,9 +184,10 @@ Motor_Status_t Motor_Init(void)
     }
 
     motor_adc_initialized = 1U;
+    motor_initialized = 1U;
+    motor_last_ramp_tick = Board_GetTick();
     return MOTOR_OK;
 }
-
 
 Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
 {
@@ -149,7 +195,6 @@ Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
     {
         return MOTOR_ERR_NOT_INITIALIZED;
     }
-
     if (channel >= MOTOR_CHANNEL_COUNT)
     {
         return MOTOR_ERR_CHANNEL;
@@ -160,31 +205,38 @@ Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
         return MOTOR_ERR_PULSE_RANGE;
     }
 
-    switch (channel)
+    motor_target_pulse_us[channel] = pulse_us;
+    return MOTOR_OK;
+}
+
+Motor_Status_t Motor_SetPulseUsImmediate(Motor_Channel_t channel,
+                                         uint16_t pulse_us)
+{
+    if (motor_initialized == 0U)
     {
-        case MOTOR_CH1:
-            TIM_SetCompare1(TIM2, pulse_us);
-            break;
-        case MOTOR_CH2:
-            TIM_SetCompare2(TIM2, pulse_us);
-            break;
-        case MOTOR_CH3:
-            TIM_SetCompare3(TIM2, pulse_us);
-            break;
-        case MOTOR_CH4:
-            TIM_SetCompare4(TIM2, pulse_us);
-            break;
-        default:
-            return MOTOR_ERR_CHANNEL;
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+    if (channel >= MOTOR_CHANNEL_COUNT)
+    {
+        return MOTOR_ERR_CHANNEL;
+    }
+    if ((pulse_us < MOTOR_PWM_MIN_PULSE_US) ||
+        (pulse_us > MOTOR_PWM_MAX_PULSE_US))
+    {
+        return MOTOR_ERR_PULSE_RANGE;
     }
 
+    motor_target_pulse_us[channel] = pulse_us;
+    motor_pulse_us[channel] = pulse_us;
+    Motor_SetCompare(channel, pulse_us);
+    motor_last_ramp_tick = Board_GetTick();
     return MOTOR_OK;
 }
 
 Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us)
 {
-    Motor_Status_t status;
     Motor_Channel_t channel;
+    Motor_Status_t status;
 
     for (channel = MOTOR_CH1; channel < MOTOR_CHANNEL_COUNT; channel++)
     {
@@ -198,12 +250,70 @@ Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us)
     return MOTOR_OK;
 }
 
+Motor_Status_t Motor_Update(void)
+{
+    uint32_t current_tick;
+    uint8_t channel;
+
+    if (motor_initialized == 0U)
+    {
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+
+    current_tick = Board_GetTick();
+    if ((uint32_t)(current_tick - motor_last_ramp_tick) <
+        MOTOR_PWM_RAMP_INTERVAL_MS)
+    {
+        return MOTOR_OK;
+    }
+    motor_last_ramp_tick = current_tick;
+
+    for (channel = MOTOR_CH1; channel < MOTOR_CHANNEL_COUNT; channel++)
+    {
+        uint16_t step = (motor_target_pulse_us[channel] <
+                         motor_pulse_us[channel]) ?
+            MOTOR_PWM_RAMP_DOWN_STEP_US : MOTOR_PWM_RAMP_UP_STEP_US;
+
+        motor_pulse_us[channel] = Motor_ApproachPulse(
+            motor_pulse_us[channel],
+            motor_target_pulse_us[channel],
+            step);
+        Motor_SetCompare((Motor_Channel_t)channel, motor_pulse_us[channel]);
+    }
+
+    return MOTOR_OK;
+}
+
 void Motor_Stop(void)
 {
-    if (motor_initialized != 0U)
+    uint8_t channel;
+
+    for (channel = 0U; channel < MOTOR_COUNT; channel++)
     {
-        (void)Motor_SetAllPulseUs(MOTOR_PWM_STOP_PULSE_US);
+        motor_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+        motor_target_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+        Motor_SetCompare((Motor_Channel_t)channel, MOTOR_PWM_STOP_PULSE_US);
     }
+    motor_last_ramp_tick = Board_GetTick();
+}
+
+Motor_Status_t Motor_Arm(void)
+{
+    uint32_t start_tick;
+
+    if (motor_initialized == 0U)
+    {
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+
+    Motor_Stop();
+    start_tick = Board_GetTick();
+    while ((uint32_t)(Board_GetTick() - start_tick) < MOTOR_ESC_ARM_TIME_MS)
+    {
+        Board_DelayMs(1U);
+    }
+
+    return MOTOR_OK;
 }
 
 Motor_Status_t Motor_ReadCurrentRaw(uint16_t *raw_value)
@@ -256,4 +366,13 @@ Motor_Status_t Motor_ReadCurrentMillivolts(uint16_t *millivolts)
                               MOTOR_ADC_REFERENCE_MV) /
                              MOTOR_CURRENT_ADC_MAX);
     return MOTOR_OK;
+}
+
+uint16_t Motor_GetActualPulseUs(Motor_Channel_t channel)
+{
+    if (channel >= MOTOR_CHANNEL_COUNT)
+    {
+        return 0U;
+    }
+    return motor_pulse_us[channel];
 }

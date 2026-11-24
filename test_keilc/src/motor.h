@@ -25,9 +25,14 @@ typedef enum
 
 Motor_Status_t Motor_Init(void);
 Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us);
+Motor_Status_t Motor_SetPulseUsImmediate(Motor_Channel_t channel,
+                                         uint16_t pulse_us);
 Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us);
+Motor_Status_t Motor_Update(void);
 void Motor_Stop(void);
 Motor_Status_t Motor_ReadCurrentRaw(uint16_t *raw_value);
 Motor_Status_t Motor_ReadCurrentMillivolts(uint16_t *millivolts);
+Motor_Status_t Motor_Arm(void);
+uint16_t Motor_GetActualPulseUs(Motor_Channel_t channel);
 
 #endif

@@ -24,5 +24,6 @@ typedef struct
 
 ICM_Status_t ICM_Init(void);
 ICM_Status_t ICM_Read(ICM_Data_t *data);
+uint8_t ICM_GetWhoAmI(void);
 
 #endif

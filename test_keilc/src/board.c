@@ -8,8 +8,8 @@ uint8_t Board_Init(void)
 {
     SystemCoreClockUpdate();
 
-    if (SystemCoreClock < 1000U ||
-        SysTick_Config(SystemCoreClock / 1000U) != 0U)
+    if ((SystemCoreClock < 1000U) ||
+        (SysTick_Config(SystemCoreClock / 1000U) != 0U))
     {
         return 0U;
     }
