@@ -28,6 +28,8 @@ Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us);
 Motor_Status_t Motor_SetPulseUsImmediate(Motor_Channel_t channel,
                                          uint16_t pulse_us);
 Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us);
+/* Write all four outputs at once, no ramp (used by the flight controller). */
+Motor_Status_t Motor_WriteAllImmediate(const uint16_t pulse_us[MOTOR_CHANNEL_COUNT]);
 Motor_Status_t Motor_Update(void);
 void Motor_Stop(void);
 Motor_Status_t Motor_ReadCurrentRaw(uint16_t *raw_value);

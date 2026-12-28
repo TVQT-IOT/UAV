@@ -437,6 +437,16 @@
               <FileType>5</FileType>
               <FilePath>..\src\motor_Cfg.h</FilePath>
             </File>
+            <File>
+              <FileName>motor_bench.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\motor_bench.c</FilePath>
+            </File>
+            <File>
+              <FileName>motor_bench.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\motor_bench.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -446,6 +456,11 @@
               <FileName>main1.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\main1.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_Cfg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\app_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -477,6 +492,11 @@
               <FileType>5</FileType>
               <FilePath>..\src\spi_bus.h</FilePath>
             </File>
+            <File>
+              <FileName>spi_bus_Cfg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\spi_bus_Cfg.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -496,6 +516,76 @@
               <FileName>uart_Cfg.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\src\uart_Cfg.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app</GroupName>
+          <Files>
+            <File>
+              <FileName>sensor_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\sensor_test.c</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_test.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\sensor_test.h</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_probe.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\sensor_probe.c</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_probe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\sensor_probe.h</FilePath>
+            </File>
+            <File>
+              <FileName>flight.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\flight.c</FilePath>
+            </File>
+            <File>
+              <FileName>flight.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\flight.h</FilePath>
+            </File>
+            <File>
+              <FileName>flight_Cfg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\flight_Cfg.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>control</GroupName>
+          <Files>
+            <File>
+              <FileName>ahrs.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\ahrs.c</FilePath>
+            </File>
+            <File>
+              <FileName>ahrs.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\ahrs.h</FilePath>
+            </File>
+            <File>
+              <FileName>ahrs_Cfg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\ahrs_Cfg.h</FilePath>
+            </File>
+            <File>
+              <FileName>pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>pid.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\pid.h</FilePath>
             </File>
           </Files>
         </Group>

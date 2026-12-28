@@ -8,8 +8,8 @@
 
 - Các dây SPI, CS và INT hiện được vẽ trực tiếp giữa module cảm biến và chân STM32 tương ứng. Dấu chấm trên dây là điểm nối nhánh; đoạn dây uốn vòng qua dây khác là giao cắt, không nối tại điểm giao.
 - Đỏ là nguồn dương, xanh là tín hiệu, nét đậm là GND; nét đứt vàng là kết nối tùy chọn hoặc cần xác minh.
-- Hình SVG hiện minh họa hai cảm biến dùng chung SPI1. Firmware test Keil hiện tại dùng bus riêng: ICM-20602 trên SPI1 (`PA5/PA6/PA7`) và BMP388 trên SPI2 (`PB13/PB14/PB15`). Đấu theo bảng chân tại mục 5 của [DOCS.md](./DOCS.md), không theo các net SPI dùng chung trong hình SVG.
-- Pin firmware test: `PA5/PA6/PA7` = SPI1 cho ICM-20602, `PB12` = CS ICM; `PB13/PB14/PB15` = SPI2 cho BMP388, `PB0` = CS BMP.
+- Firmware Keil đấu đúng như hình SVG: hai cảm biến dùng chung SPI1 (`PA5` = SCK, `PA6` = MISO, `PA7` = MOSI), mỗi cảm biến có chân CS riêng.
+- Pin firmware: `PB12` = CS ICM-20602, `PB1` = INT ICM; `PB0` = CS BMP388, `PB10` = INT BMP388. Bảng đầy đủ ở mục 5 của [DOCS.md](./DOCS.md).
 - Nguồn `+3V3` trong sơ đồ lấy từ regulator trên board STM32; xác nhận regulator đủ dòng cho hai module cảm biến. Nguồn 5 V của STM32 chỉ nối qua ngõ vào được board hỗ trợ.
 - Hai chân `CS` tác động mức thấp; giữ chúng ở mức cao khi STM32 khởi động (ví dụ điện trở kéo lên 3,3 V nếu breakout chưa có sẵn) để tránh chọn nhầm cảm biến.
 - Đường VBAT và GND chung được vẽ thành rail; LiPo 3S cấp cho ESC và các bộ hạ áp. Dùng nguồn 5 V phù hợp cho Raspberry Pi và board STM32; các cảm biến dùng 3,3 V theo yêu cầu module.
@@ -17,7 +17,7 @@
 
 ## Giải thích lựa chọn kết nối
 
-1. **Bus SPI độc lập trong firmware test:** tách SPI1 và SPI2 giúp kiểm tra cảm biến độc lập, đổi lại dùng thêm chân STM32.
+1. **Dùng chung SPI1:** hai cảm biến chung SCK/MISO/MOSI, tách bằng CS riêng, tiết kiệm chân STM32. Firmware tự đổi tốc độ SPI (≤ 1 MHz khi ghi thanh ghi cấu hình ICM, 4,5 MHz khi đọc dữ liệu).
 2. **Tách đường nguồn:** ESC và động cơ gây dòng lớn, còn Pi/STM32 cần nguồn ổn định. Bộ hạ áp riêng giúp hạn chế sụt áp và nhiễu làm reset hệ thống.
 3. **Nối chung mass:** các tín hiệu SPI, UART và điều khiển ESC cần chung mốc điện áp GND, kể cả khi nguồn dương được tạo bởi các bộ hạ áp khác nhau.
 4. **Để hở chân `3Vo` BMP388:** trên breakout thường đây là đầu ra 3,3 V của regulator, không phải ngõ vào nguồn. Cấp `VIN` theo đúng tài liệu của breakout cụ thể.

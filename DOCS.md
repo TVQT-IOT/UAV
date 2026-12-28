@@ -84,31 +84,76 @@ BMP388 hỗ trợ SPI và I²C. Khi đấu nối, chọn một giao tiếp và n
 
 Xem [circuit diagram.md](./circuit%20diagram.md) để tham khảo phương án nối cảm biến, ESC, nguồn và Raspberry Pi với STM32F103C8T6. Vị trí motor cần đọc theo hướng bo mạch trong hình ESC; pinout và cách đấu nối thực tế vẫn phải xác minh theo đúng phiên bản linh kiện.
 
-## 5. Kết nối và chạy thử ICM-20602
+## 5. Firmware Keil và chạy thử cảm biến ICM-20602 + BMP388
 
-Bài test hiện tại chỉ khởi tạo ICM-20602; BMP388 không được khởi tạo và không cần nối để chạy test này.
+### 5.1. Chọn chế độ firmware
 
-| STM32F103C8T6 | Nối tới |
+Mở `test_keilc\RTE\UAV.uvprojx`, sửa một dòng `APP_MODE` trong `test_keilc\src\app_Cfg.h`, rồi Build (F7) và nạp bằng ST-Link:
+
+| `APP_MODE` | Chức năng |
 |---|---|
-| PA5 (SPI1_SCK) | SCL/SPC của ICM-20602 |
-| PA6 (SPI1_MISO) | SA0/SDO của ICM-20602 |
-| PA7 (SPI1_MOSI) | SDA/SDI của ICM-20602 |
-| PB12 | CS của ICM-20602 |
-| PA9 (USART1_TX) | RX của bộ chuyển USB–UART 3,3 V |
-| PA10 (USART1_RX) | TX của bộ chuyển USB–UART 3,3 V |
-| GND | GND chung |
+| `APP_MODE_SENSOR_TEST` (mặc định) | Test toàn bộ chức năng ICM-20602 và BMP388, xuất ra Hercules. Motor luôn giữ 1000 µs. |
+| `APP_MODE_MOTOR_BENCH` | Chương trình thử motor/ESC (mục 6). |
+| `APP_MODE_FLIGHT` | Bộ điều khiển cân bằng: lọc Mahony + PID tầng (mục 7). |
 
-Target `test` trong `test_keilc\RTE\UAV.uvprojx` dùng SPI1 mode 0, reset ICM rồi kiểm tra `WHO_AM_I`. Gọi `ICM_Init()` một lần khi khởi động, sau đó đọc gia tốc, nhiệt độ và gyro bằng `ICM_Read()`. UART1 xuất dữ liệu mỗi 250 ms, gồm cả giá trị đã quy đổi và số đếm thô (raw); cấu hình serial là 115200 baud, 8-N-1.
+### 5.2. Đấu dây (theo `circuit diagram.svg`)
 
-- ICM-20602 phải trả về `WHO_AM_I = 0x12`.
-- Cấu hình ICM-20602 ở dải gia tốc ±2 g và con quay ±250 °/s; giá trị in ra là `Accel [g]`, `Gyro [dps]` và `Temperature [C]`.
-- Khi để yên trên mặt phẳng, một trục gia tốc thường gần ±1 g tùy chiều đặt cảm biến; các trục gyro nên gần 0 °/s. Nghiêng hoặc xoay cảm biến để xác nhận số đo thay đổi.
+| STM32F103C8T6 | ICM-20602 | BMP388 |
+|---|---|---|
+| PA5 (SPI1_SCK) | SCL/SPC | SCK |
+| PA6 (SPI1_MISO) | SA0/SDO | SDO |
+| PA7 (SPI1_MOSI) | SDA/SDI | SDI |
+| PB12 | CS | – |
+| PB0 | – | CS |
+| PB1 | INT | – |
+| PB10 | – | INT |
+| 3V3 | VCC | VIN |
+| GND | GND | GND |
 
-Nếu ID không khớp, kiểm tra nguồn và GND chung, dây SPI, chân CS, mức logic 3,3 V và chế độ SPI. Xác nhận đúng model cảm biến/module trước khi kết luận thiết bị hỏng. Không nối chân VCC của bộ USB–UART nếu board đã có nguồn.
+UART: PA9 (TX) → RX của USB–UART 3,3 V, PA10 (RX) → TX, GND chung. Hercules: 115200 baud, 8-N-1. Để gõ lệnh, nhập một ký tự rồi bấm Send.
+
+### 5.3. Bài test tự động khi khởi động
+
+Đặt board nằm yên trên mặt phẳng rồi reset. Trước các bài test, firmware chạy **SPI SCAN**: thử ICM ở SPI mode 3/0 (hai tốc độ) và thử BMP trên SPI1 (PA5/6/7) và SPI2 (PB13/14/15), rồi tự chọn tổ hợp trả lời đúng. Kết quả scan in ra dòng cần sửa trong `spi_bus_Cfg.h` để chế độ FLIGHT dùng cùng cấu hình. Bài test mất khoảng 15 giây; mỗi mục in chi tiết và kết quả `PASS`/`FAIL`, cuối cùng in tổng kết.
+
+| Mục | ICM-20602 | Mục | BMP388 |
+|---|---|---|---|
+| ICM-01 | Khởi tạo, `WHO_AM_I` = 0x12, đọc lặp ổn định | BMP-01 | Khởi tạo, `CHIP_ID` = 0x50 (BMP390 = 0x60) |
+| ICM-02 | Ghi/đọc lại thanh ghi (kiểm tra MOSI) | BMP-02 | Soft reset, thanh ghi `ERR`/`EVENT` |
+| ICM-03 | Đọc accel/gyro, \|a\| ≈ 1 g, dữ liệu không bị treo | BMP-03 | In 14 hệ số hiệu chuẩn NVM |
+| ICM-04 | Cảm biến nhiệt độ | BMP-04 | Ghi/đọc lại thanh ghi |
+| ICM-05 | Cờ `DATA_RDY`, đo tốc độ lấy mẫu (500 Hz) | BMP-05 | Đo một lần ở chế độ FORCED |
+| ICM-06 | Chân ngắt INT → PB1 | BMP-06 | Chế độ NORMAL, đo ODR (50 Hz) |
+| ICM-07 | Self-test của nhà sản xuất (so với OTP) | BMP-07 | Ngắt data-ready → PB10 |
+| ICM-08 | Hiệu chuẩn bias gyro, đo nhiễu | BMP-08 | Bộ đếm `SENSORTIME` |
+| ICM-09 | FIFO (gói 14 byte) | BMP-09 | Nhiễu áp suất khi tắt IIR và khi IIR = 15 |
+| ICM-10 | 4 dải đo: ±2/4/8/16 g, ±250…2000 dps | BMP-10 | FIFO (khung P+T) |
+| | | BMP-11 | Phát hiện cấu hình OSR/ODR sai |
+
+Khi một mục `FAIL`, firmware in gợi ý. Ví dụ: `WHO_AM_I = 0xFF` thường do đứt dây MISO/CS; nếu chân INT không có xung, kiểm tra dây PB1/PB10.
+
+### 5.4. Menu sau khi test
+
+| Lệnh | Tác dụng |
+|---|---|
+| `h` | Hiện menu |
+| `t` / `1` / `2` | Chạy lại toàn bộ test / chỉ ICM / chỉ BMP |
+| `i` | Stream accel [g], gyro [dps], nhiệt độ (theo trục chip) |
+| `b` | Stream áp suất, nhiệt độ, độ cao tuyệt đối/tương đối |
+| `f` | Stream góc Roll/Pitch/Yaw (lọc Mahony), góc từ accel, độ cao đã lọc |
+| `a` / `x` | Stream tất cả / dừng stream |
+| `g` | Hiệu chuẩn gyro (giữ yên) |
+| `l` | Hiệu chuẩn accel khi đặt phẳng; in giá trị để chép vào `ICM_ACCEL_BIAS_*` trong `icm_Cfg.h` |
+| `r` | Đổi dải đo ICM |
+| `z` | Lấy vị trí hiện tại làm độ cao 0 m |
+| `c` | Bật/tắt định dạng CSV để vẽ đồ thị |
+| `+` / `-` | Đổi tốc độ stream (5–50 Hz) |
+
+Kiểm tra chiều trục bằng lệnh `f`: ngóc mũi lên thì Pitch phải dương, nghiêng cạnh phải xuống thì Roll phải dương. Nếu sai, sửa `AHRS_BODY_*` trong `ahrs_Cfg.h`. Mặc định giả định chip nằm phẳng, mặt chip hướng lên, mũi tên X hướng về mũi máy bay.
 
 ## 6. Chạy thử motor bằng Keil uVision
 
-Target `test` trong `test_keilc\RTE\UAV.uvprojx` phát PWM 50 Hz từ TIM2 tới bốn ESC. Tín hiệu PWM có độ rộng xung 1000–2000 µs; cấu hình thử bench giới hạn tối đa 1500 µs. Build và nạp bằng ST-Link. ESC phải được cấu hình nhận PWM.
+Target `test` trong `test_keilc\RTE\UAV.uvprojx` phát PWM 50 Hz từ TIM2 tới bốn ESC. Tín hiệu PWM có độ rộng xung 1000–2000 µs; cấu hình thử bench giới hạn tối đa `BENCH_SAFE_MAX_PULSE_US` = 2000 µs, bước `BENCH_SAFE_STEP_US` = 10 µs (trong `motor_bench.c`). Chọn `APP_MODE_MOTOR_BENCH` trong `app_Cfg.h`. Build và nạp bằng ST-Link. ESC phải được cấu hình nhận PWM.
 
 | Motor | Chân tín hiệu STM32 |
 |---|---|
@@ -121,13 +166,37 @@ Nối dây tín hiệu ESC 1/2/3/4 lần lượt tới PA0/PA1/PA2/PA3. Nối GN
 
 | Lệnh | Tác dụng |
 |---|---|
-| `a` | Chọn chế độ cả bốn motor và dừng tất cả. Lần `+` đầu áp dụng đồng thời các xung bench đã đo: M1=1165, M2=1150, M3=1165, M4=1343 µs. Các lần `+`/`-` tiếp theo tăng/giảm cùng một offset 1 µs cho cả bốn bằng ramp mềm. |
+| `a` | Chọn chế độ cả bốn motor và dừng tất cả. Lần `+` đầu áp dụng đồng thời các xung bench đã đo: M1=1165, M2=1150, M3=1165, M4=1343 µs. Các lần `+`/`-` tiếp theo tăng/giảm cùng một offset 10 µs cho cả bốn bằng ramp mềm. |
 | `s` | Chọn chế độ thử riêng một motor và dừng tất cả. |
 | `1`–`4` | Chọn motor 1–4. Đổi lựa chọn sẽ dừng trước đó; nhập số trong chế độ cả bốn sẽ dừng tất cả và chuyển sang thử riêng. |
-| `+` hoặc `=` | Ở chế độ riêng, lần đầu áp dụng ngưỡng đã đo của motor đang chọn; các lần sau tăng 1 µs. Ở chế độ `a`, lần đầu áp dụng các ngưỡng riêng đồng thời; các lần sau tăng offset 1 µs. Giới hạn xung lớn nhất là 1500 µs. |
-| `-` hoặc `_` | Giảm xung 1 µs; chế độ riêng dừng tại 1000 µs, còn chế độ `a` dừng cả bốn khi đã về ngưỡng khởi động hoặc thấp hơn một bước. |
+| `+` hoặc `=` | Ở chế độ riêng, lần đầu áp dụng ngưỡng đã đo của motor đang chọn; các lần sau tăng 10 µs. Ở chế độ `a`, lần đầu áp dụng các ngưỡng riêng đồng thời; các lần sau tăng offset 10 µs. Giới hạn xung lớn nhất là 2000 µs. |
+| `-` hoặc `_` | Giảm xung 10 µs; chế độ riêng dừng tại 1000 µs, còn chế độ `a` dừng cả bốn khi đã về ngưỡng khởi động hoặc thấp hơn một bước. |
 | `0` hoặc phím cách | Dừng tất cả motor ngay lập tức. |
 
 Khi khởi động, firmware giữ xung tối thiểu 1000 µs trong 2 giây để ESC arm; sau đó UART báo `UAV UART READY`. Lần khởi động đầu tiên ở chế độ `ALL` áp dụng các ngưỡng đo đồng thời để giảm độ trễ giữa các motor; những lần tăng/giảm tiếp theo dùng ramp tối đa 5 µs mỗi 5 ms lên và 10 µs mỗi 5 ms xuống. Lệnh dừng khẩn cấp đặt ngay tất cả đầu ra về 1000 µs. Telemetry mỗi 250 ms hiển thị xung thực tế/mục tiêu (µs) của motor đang chọn hoặc cả bốn motor ở chế độ `ALL`. Các ngưỡng riêng ở chế độ bench là số đo thực nghiệm, không bảo đảm cùng RPM/lực đẩy và **không dùng để bay**.
 
 Cấu hình clock hiện tại trong `system_stm32f10x.c` giả định thạch anh HSE 8 MHz để chạy CPU ở 72 MHz. Xác nhận tần số thạch anh trên đúng board và bảo đảm `HSE_VALUE` khớp; `SystemCoreClockUpdate()` tính theo cấu hình, không đo tần số thạch anh thực tế. Tín hiệu ESC phải là ngõ vào tương thích mức logic 3,3 V; không để tín hiệu bị kéo lên 5 V hoặc bị ESC đẩy ngược vào GPIO. Điện trở nối tiếp 100–330 Ω có thể giúp hạn chế dòng xung, nhưng không thay thế mạch chuyển mức/bảo vệ nếu tín hiệu vượt mức cho phép. Đi dây GND tín hiệu chung và tránh cho dòng motor công suất chạy qua đường mass logic. **Tháo toàn bộ cánh quạt, cố định khung và sẵn sàng ngắt pin trước khi cấp nguồn hoặc gửi lệnh chạy.** ESC MAMBA F40 MK2 không có BEC; dùng nguồn phù hợp riêng cho STM32/Raspberry Pi.
+
+## 7. Chế độ cân bằng (`APP_MODE_FLIGHT`)
+
+**Tháo toàn bộ cánh quạt khi thử lần đầu.** Khi chỉnh PID, gắn UAV lên giá có trục quay một chiều trước khi thử bay.
+
+- **Vòng điều khiển 500 Hz:** đọc ICM, lọc thông thấp gyro (PT1 80 Hz), lọc Mahony ra Roll/Pitch, rồi PID tầng (góc → tốc độ góc → mixer Quad X). PWM ESC chạy ở 400 Hz.
+- **Thứ tự motor:** M1 trước-phải, M2 trước-trái, M3 sau-phải, M4 sau-trái (mục 1.2). Chiều quay cánh khai báo trong `flight_Cfg.h` (mặc định kiểu "props in").
+- **An toàn:**
+  - Chỉ ARM khi ga = 0 và góc nghiêng < 20°.
+  - Phím cách, `0` hoặc `K` cắt motor ngay.
+  - Tự DISARM khi nghiêng quá 60° (lật), khi lỗi đọc ICM, hoặc khi ga bằng 0 quá 15 s.
+  - Có thể bật failsafe mất UART (`FLIGHT_LINK_TIMEOUT_MS`) khi điều khiển bằng Raspberry Pi.
+
+| Lệnh | Tác dụng |
+|---|---|
+| `A` | ARM |
+| phím cách / `0` / `K` | DISARM ngay |
+| `+` / `-` / `m` | Ga ±1% / ga = 0 |
+| `w` `s` / `a` `d` / `q` `e` / `x` | Góc pitch / góc roll / tốc độ yaw đặt / đưa về 0 |
+| `T` | DRY-RUN: tính mixer nhưng không quay motor |
+| `c` / `l` / `z` | Hiệu chuẩn gyro / accel / đặt độ cao 0 m |
+| `#RP kp ki kd`, `#Y kp ki kd`, `#A kp`, `#?` | Chỉnh hoặc xem PID qua UART (nhấn Enter để gửi) |
+
+Trước khi cấp pin và quay motor, bật `T` và nghiêng UAV bằng tay để kiểm tra mixer: phía bị hạ thấp phải có xung motor tăng lên. Chỉnh PID theo thứ tự: tăng `RP kp` tới khi bắt đầu dao động rồi giảm khoảng 30%; tăng `kd` để giảm vọt lố; sau đó tăng `ki` để hết trôi. Giá trị trong `flight_Cfg.h` chỉ là điểm khởi đầu an toàn.

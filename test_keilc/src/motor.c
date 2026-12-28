@@ -114,11 +114,6 @@ Motor_Status_t Motor_Init(void)
                            ENABLE);
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
 
-    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3;
-    gpio.GPIO_Speed = GPIO_Speed_50MHz;
-    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
-    GPIO_Init(GPIOA, &gpio);
-
     timer_clock = Motor_GetAPB1TimerClock();
     if ((timer_clock < 1000000UL) ||
         ((timer_clock % 1000000UL) != 0U) ||
@@ -150,7 +145,15 @@ Motor_Status_t Motor_Init(void)
     TIM_OC3PreloadConfig(TIM2, TIM_OCPreload_Enable);
     TIM_OC4PreloadConfig(TIM2, TIM_OCPreload_Enable);
     TIM_ARRPreloadConfig(TIM2, ENABLE);
+    TIM_GenerateEvent(TIM2, TIM_EventSource_Update);
     TIM_Cmd(TIM2, ENABLE);
+
+    /* Hand the pins to TIM2 only once it already outputs the stop pulse,
+     * so the ESCs never see a glitch or a floating line at start-up. */
+    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2 | GPIO_Pin_3;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    gpio.GPIO_Mode = GPIO_Mode_AF_PP;
+    GPIO_Init(GPIOA, &gpio);
 
     gpio.GPIO_Pin = GPIO_Pin_4;
     gpio.GPIO_Mode = GPIO_Mode_AIN;
@@ -170,6 +173,8 @@ Motor_Status_t Motor_Init(void)
                              1U,
                              ADC_SampleTime_239Cycles5);
     ADC_Cmd(ADC1, ENABLE);
+    /* ADC must be powered for >= 2 ADC clocks before calibration. */
+    Board_DelayMs(1U);
 
     ADC_ResetCalibration(ADC1);
     if (Motor_WaitForCalibration(1U) == 0U)
@@ -247,6 +252,36 @@ Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us)
         }
     }
 
+    return MOTOR_OK;
+}
+
+Motor_Status_t Motor_WriteAllImmediate(const uint16_t pulse_us[MOTOR_CHANNEL_COUNT])
+{
+    uint8_t channel;
+
+    if (motor_initialized == 0U)
+    {
+        return MOTOR_ERR_NOT_INITIALIZED;
+    }
+    if (pulse_us == 0)
+    {
+        return MOTOR_ERR_ARGUMENT;
+    }
+    for (channel = 0U; channel < MOTOR_COUNT; channel++)
+    {
+        if ((pulse_us[channel] < MOTOR_PWM_MIN_PULSE_US) ||
+            (pulse_us[channel] > MOTOR_PWM_MAX_PULSE_US))
+        {
+            return MOTOR_ERR_PULSE_RANGE;
+        }
+    }
+    for (channel = 0U; channel < MOTOR_COUNT; channel++)
+    {
+        motor_target_pulse_us[channel] = pulse_us[channel];
+        motor_pulse_us[channel] = pulse_us[channel];
+        Motor_SetCompare((Motor_Channel_t)channel, pulse_us[channel]);
+    }
+    motor_last_ramp_tick = Board_GetTick();
     return MOTOR_OK;
 }
 

@@ -21,4 +21,11 @@ UART_Status_t UART_WriteUInt32(uint32_t value);
 UART_Status_t UART_WriteInt32(int32_t value);
 UART_Status_t UART_WriteFixed(float value, uint8_t decimal_places);
 
+/* printf-style output (supports %d %u %x %s %f ...). */
+UART_Status_t UART_Printf(const char *format, ...);
+/* Free bytes in the TX ring buffer (use it to avoid blocking in fast loops). */
+uint16_t UART_GetTxFree(void);
+/* Wait until every queued byte has left the shifter. */
+void UART_Flush(void);
+
 #endif

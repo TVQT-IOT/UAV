@@ -1,9 +1,17 @@
 #ifndef MOTOR_CFG_H
 #define MOTOR_CFG_H
 
+#include "app_Cfg.h"
+
 #define MOTOR_COUNT                 4U
 #define MOTOR_MAX_CORE_CLOCK_HZ      72000000UL
+/* Bench test keeps the original 50 Hz. Flight control needs a faster frame:
+ * BLHeli_S accepts 1000-2000 us PWM at 400 Hz (period 2500 us). */
+#if (APP_MODE == APP_MODE_FLIGHT)
+#define MOTOR_PWM_FREQUENCY_HZ       400U
+#else
 #define MOTOR_PWM_FREQUENCY_HZ       50U
+#endif
 #define MOTOR_PWM_MIN_PULSE_US       1000U
 #define MOTOR_PWM_MAX_PULSE_US       2000U
 #define MOTOR_PWM_STOP_PULSE_US      MOTOR_PWM_MIN_PULSE_US
@@ -22,5 +30,9 @@
 
 /* Keep the ESC at minimum pulse while it arms. */
 #define MOTOR_ESC_ARM_TIME_MS        2000U
+
+#if ((1000000UL / MOTOR_PWM_FREQUENCY_HZ) <= (MOTOR_PWM_MAX_PULSE_US + 100UL))
+#error PWM period must be longer than the maximum ESC pulse
+#endif
 
 #endif

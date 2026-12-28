@@ -1,11 +1,28 @@
 #include "uart.h"
 
+#include <stdarg.h>
+#include <stdio.h>
+
+#include "stm32f10x.h"
 #include "stm32f10x_gpio.h"
 #include "stm32f10x_rcc.h"
 #include "stm32f10x_usart.h"
 #include "uart_Cfg.h"
 
+#if ((UART_TX_BUFFER_SIZE & (UART_TX_BUFFER_SIZE - 1U)) != 0U) || \
+    ((UART_RX_BUFFER_SIZE & (UART_RX_BUFFER_SIZE - 1U)) != 0U)
+#error UART ring buffer sizes must be powers of two
+#endif
+
 static uint8_t uart_initialized;
+
+static uint8_t uart_tx_buffer[UART_TX_BUFFER_SIZE];
+static volatile uint16_t uart_tx_head;
+static volatile uint16_t uart_tx_tail;
+
+static uint8_t uart_rx_buffer[UART_RX_BUFFER_SIZE];
+static volatile uint16_t uart_rx_head;
+static volatile uint16_t uart_rx_tail;
 
 UART_Status_t UART_Init(uint32_t baud_rate)
 {
@@ -28,8 +45,9 @@ UART_Status_t UART_Init(uint32_t baud_rate)
     gpio.GPIO_Mode = GPIO_Mode_AF_PP;
     GPIO_Init(GPIOA, &gpio);
 
+    /* Pull-up keeps RX idle-high when the adapter is unplugged. */
     gpio.GPIO_Pin = GPIO_Pin_10;
-    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+    gpio.GPIO_Mode = GPIO_Mode_IPU;
     GPIO_Init(GPIOA, &gpio);
 
     USART_StructInit(&uart);
@@ -40,32 +58,78 @@ UART_Status_t UART_Init(uint32_t baud_rate)
     uart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
     uart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
     USART_Init(USART1, &uart);
+
+    uart_tx_head = 0U;
+    uart_tx_tail = 0U;
+    uart_rx_head = 0U;
+    uart_rx_tail = 0U;
+
+    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);
+    NVIC_SetPriority(USART1_IRQn, UART_IRQ_PRIORITY);
+    NVIC_EnableIRQ(USART1_IRQn);
     USART_Cmd(USART1, ENABLE);
 
     uart_initialized = 1U;
     return UART_OK;
 }
 
+void USART1_IRQHandler(void)
+{
+    uint16_t status = USART1->SR;
+
+    /* RXNE or overrun: reading DR clears both flags. */
+    if ((status & (USART_SR_RXNE | USART_SR_ORE)) != 0U)
+    {
+        uint8_t data = (uint8_t)USART1->DR;
+        uint16_t next = (uint16_t)((uart_rx_head + 1U) &
+                                   (UART_RX_BUFFER_SIZE - 1U));
+
+        if (next != uart_rx_tail)
+        {
+            uart_rx_buffer[uart_rx_head] = data;
+            uart_rx_head = next;
+        }
+    }
+
+    if (((status & USART_SR_TXE) != 0U) &&
+        ((USART1->CR1 & USART_CR1_TXEIE) != 0U))
+    {
+        if (uart_tx_tail != uart_tx_head)
+        {
+            USART1->DR = uart_tx_buffer[uart_tx_tail];
+            uart_tx_tail = (uint16_t)((uart_tx_tail + 1U) &
+                                      (UART_TX_BUFFER_SIZE - 1U));
+        }
+        else
+        {
+            USART1->CR1 &= (uint16_t)~USART_CR1_TXEIE;
+        }
+    }
+}
+
 UART_Status_t UART_WriteChar(char character)
 {
     uint32_t timeout = UART_TX_TIMEOUT;
+    uint16_t next;
 
     if (uart_initialized == 0U)
     {
         return UART_ERR_NOT_INITIALIZED;
     }
 
-    while ((USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) &&
-           (timeout > 0U))
+    next = (uint16_t)((uart_tx_head + 1U) & (UART_TX_BUFFER_SIZE - 1U));
+    while ((next == uart_tx_tail) && (timeout > 0U))
     {
         timeout--;
     }
-    if (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)
+    if (next == uart_tx_tail)
     {
         return UART_ERR_TIMEOUT;
     }
 
-    USART_SendData(USART1, (uint16_t)(uint8_t)character);
+    uart_tx_buffer[uart_tx_head] = (uint8_t)character;
+    uart_tx_head = next;
+    USART1->CR1 |= USART_CR1_TXEIE;
     return UART_OK;
 }
 
@@ -79,13 +143,65 @@ UART_Status_t UART_TryReadChar(char *character)
     {
         return UART_ERR_ARGUMENT;
     }
-    if (USART_GetFlagStatus(USART1, USART_FLAG_RXNE) == RESET)
+    if (uart_rx_tail == uart_rx_head)
     {
         return UART_ERR_NO_DATA;
     }
 
-    *character = (char)(uint8_t)USART_ReceiveData(USART1);
+    *character = (char)uart_rx_buffer[uart_rx_tail];
+    uart_rx_tail = (uint16_t)((uart_rx_tail + 1U) &
+                              (UART_RX_BUFFER_SIZE - 1U));
     return UART_OK;
+}
+
+uint16_t UART_GetTxFree(void)
+{
+    uint16_t used = (uint16_t)((uart_tx_head - uart_tx_tail) &
+                               (UART_TX_BUFFER_SIZE - 1U));
+
+    return (uint16_t)(UART_TX_BUFFER_SIZE - 1U - used);
+}
+
+void UART_Flush(void)
+{
+    uint32_t timeout = UART_TX_TIMEOUT * 20U;
+
+    if (uart_initialized == 0U)
+    {
+        return;
+    }
+    while ((uart_tx_tail != uart_tx_head) && (timeout > 0U))
+    {
+        timeout--;
+    }
+    timeout = UART_TX_TIMEOUT;
+    while ((USART_GetFlagStatus(USART1, USART_FLAG_TC) == RESET) &&
+           (timeout > 0U))
+    {
+        timeout--;
+    }
+}
+
+UART_Status_t UART_Printf(const char *format, ...)
+{
+    char buffer[UART_PRINTF_BUFFER_SIZE];
+    va_list args;
+    int length;
+
+    if (format == 0)
+    {
+        return UART_ERR_ARGUMENT;
+    }
+
+    va_start(args, format);
+    length = vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    if (length < 0)
+    {
+        return UART_ERR_ARGUMENT;
+    }
+    return UART_WriteString(buffer);
 }
 
 UART_Status_t UART_WriteString(const char *text)
