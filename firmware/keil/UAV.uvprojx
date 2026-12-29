@@ -37,7 +37,7 @@
           <bCustSvd>0</bCustSvd>
           <UseEnv>0</UseEnv>
           <BinPath></BinPath>
-          <IncludePath>..\src;$$Device:STM32F103C8$Device\Include;$$Device:STM32F103C8$Device\StdPeriph_Driver\inc</IncludePath>
+          <IncludePath>..\src\app;..\src\bsp;..\src\drivers;..\src\control;..\src\diagnostics;$$Device:STM32F103C8$Device\Include;$$Device:STM32F103C8$Device\StdPeriph_Driver\inc</IncludePath>
           <LibPath></LibPath>
           <RegisterFilePath></RegisterFilePath>
           <DBRegisterFilePath></DBRegisterFilePath>
@@ -338,7 +338,7 @@
               <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath></IncludePath>
+              <IncludePath>..\src\app;..\src\bsp;..\src\drivers;..\src\control;..\src\diagnostics</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -385,17 +385,17 @@
             <File>
               <FileName>icm.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\icm.c</FilePath>
+              <FilePath>..\src\drivers\icm.c</FilePath>
             </File>
             <File>
               <FileName>icm.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\icm.h</FilePath>
+              <FilePath>..\src\drivers\icm.h</FilePath>
             </File>
             <File>
               <FileName>icm_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\icm_Cfg.h</FilePath>
+              <FilePath>..\src\drivers\icm_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -405,17 +405,17 @@
             <File>
               <FileName>bmp.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\bmp.c</FilePath>
+              <FilePath>..\src\drivers\bmp.c</FilePath>
             </File>
             <File>
               <FileName>bmp.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\bmp.h</FilePath>
+              <FilePath>..\src\drivers\bmp.h</FilePath>
             </File>
             <File>
               <FileName>bmp_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\bmp_Cfg.h</FilePath>
+              <FilePath>..\src\drivers\bmp_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -425,27 +425,27 @@
             <File>
               <FileName>motor.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\motor.c</FilePath>
+              <FilePath>..\src\drivers\motor.c</FilePath>
             </File>
             <File>
               <FileName>motor.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\motor.h</FilePath>
+              <FilePath>..\src\drivers\motor.h</FilePath>
             </File>
             <File>
               <FileName>motor_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\motor_Cfg.h</FilePath>
+              <FilePath>..\src\drivers\motor_Cfg.h</FilePath>
             </File>
             <File>
               <FileName>motor_bench.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\motor_bench.c</FilePath>
+              <FilePath>..\src\diagnostics\motor_bench.c</FilePath>
             </File>
             <File>
               <FileName>motor_bench.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\motor_bench.h</FilePath>
+              <FilePath>..\src\diagnostics\motor_bench.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -453,14 +453,14 @@
           <GroupName>main</GroupName>
           <Files>
             <File>
-              <FileName>main1.c</FileName>
+              <FileName>main.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\main1.c</FilePath>
+              <FilePath>..\src\app\main.c</FilePath>
             </File>
             <File>
               <FileName>app_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\app_Cfg.h</FilePath>
+              <FilePath>..\src\app\app_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -470,12 +470,12 @@
             <File>
               <FileName>board.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\board.c</FilePath>
+              <FilePath>..\src\bsp\board.c</FilePath>
             </File>
             <File>
               <FileName>board.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\board.h</FilePath>
+              <FilePath>..\src\bsp\board.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -485,17 +485,17 @@
             <File>
               <FileName>spi_bus.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\spi_bus.c</FilePath>
+              <FilePath>..\src\bsp\spi_bus.c</FilePath>
             </File>
             <File>
               <FileName>spi_bus.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\spi_bus.h</FilePath>
+              <FilePath>..\src\bsp\spi_bus.h</FilePath>
             </File>
             <File>
               <FileName>spi_bus_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\spi_bus_Cfg.h</FilePath>
+              <FilePath>..\src\bsp\spi_bus_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -505,17 +505,17 @@
             <File>
               <FileName>uart.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\uart.c</FilePath>
+              <FilePath>..\src\bsp\uart.c</FilePath>
             </File>
             <File>
               <FileName>uart.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\uart.h</FilePath>
+              <FilePath>..\src\bsp\uart.h</FilePath>
             </File>
             <File>
               <FileName>uart_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\uart_Cfg.h</FilePath>
+              <FilePath>..\src\bsp\uart_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -525,37 +525,37 @@
             <File>
               <FileName>sensor_test.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\sensor_test.c</FilePath>
+              <FilePath>..\src\diagnostics\sensor_test.c</FilePath>
             </File>
             <File>
               <FileName>sensor_test.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\sensor_test.h</FilePath>
+              <FilePath>..\src\diagnostics\sensor_test.h</FilePath>
             </File>
             <File>
               <FileName>sensor_probe.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\sensor_probe.c</FilePath>
+              <FilePath>..\src\diagnostics\sensor_probe.c</FilePath>
             </File>
             <File>
               <FileName>sensor_probe.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\sensor_probe.h</FilePath>
+              <FilePath>..\src\diagnostics\sensor_probe.h</FilePath>
             </File>
             <File>
               <FileName>flight.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\flight.c</FilePath>
+              <FilePath>..\src\app\flight.c</FilePath>
             </File>
             <File>
               <FileName>flight.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\flight.h</FilePath>
+              <FilePath>..\src\app\flight.h</FilePath>
             </File>
             <File>
               <FileName>flight_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\flight_Cfg.h</FilePath>
+              <FilePath>..\src\app\flight_Cfg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -565,27 +565,27 @@
             <File>
               <FileName>ahrs.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\ahrs.c</FilePath>
+              <FilePath>..\src\control\ahrs.c</FilePath>
             </File>
             <File>
               <FileName>ahrs.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\ahrs.h</FilePath>
+              <FilePath>..\src\control\ahrs.h</FilePath>
             </File>
             <File>
               <FileName>ahrs_Cfg.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\ahrs_Cfg.h</FilePath>
+              <FilePath>..\src\control\ahrs_Cfg.h</FilePath>
             </File>
             <File>
               <FileName>pid.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\src\pid.c</FilePath>
+              <FilePath>..\src\control\pid.c</FilePath>
             </File>
             <File>
               <FileName>pid.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\src\pid.h</FilePath>
+              <FilePath>..\src\control\pid.h</FilePath>
             </File>
           </Files>
         </Group>

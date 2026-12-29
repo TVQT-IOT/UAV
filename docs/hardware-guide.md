@@ -26,7 +26,7 @@ Nhìn trực diện vào đầu nối 8 pin, thứ tự chân từ trái sang ph
 | Motor 3 | Phía dưới bên phải |
 | Motor 4 | Phía dưới bên trái |
 
-Vị trí theo hình in trên ESC MAMBA F40 MK2, nhìn từ trên xuống với đầu nối tín hiệu 8 pin ở bên trái. Tham khảo hình [Cau_Hinh_Chan_ESC.png](./Cau_Hinh_Chan_ESC.png) và sơ đồ nhà sản xuất.
+Vị trí theo hình in trên ESC MAMBA F40 MK2, nhìn từ trên xuống với đầu nối tín hiệu 8 pin ở bên trái. Tham khảo hình [sơ đồ chân ESC](assets/esc-pinout.png) và sơ đồ nhà sản xuất.
 
 ## 2. Linh kiện của UAV
 
@@ -82,13 +82,13 @@ BMP388 hỗ trợ SPI và I²C. Khi đấu nối, chọn một giao tiếp và n
 
 ## 4. Sơ đồ mạch tham khảo
 
-Xem [circuit diagram.md](./circuit%20diagram.md) để tham khảo phương án nối cảm biến, ESC, nguồn và Raspberry Pi với STM32F103C8T6. Vị trí motor cần đọc theo hướng bo mạch trong hình ESC; pinout và cách đấu nối thực tế vẫn phải xác minh theo đúng phiên bản linh kiện.
+Xem [sơ đồ mạch](circuit-diagram.md) để tham khảo phương án nối cảm biến, ESC, nguồn và Raspberry Pi với STM32F103C8T6. Vị trí motor cần đọc theo hướng bo mạch trong hình ESC; pinout và cách đấu nối thực tế vẫn phải xác minh theo đúng phiên bản linh kiện.
 
 ## 5. Firmware Keil và chạy thử cảm biến ICM-20602 + BMP388
 
 ### 5.1. Chọn chế độ firmware
 
-Mở `test_keilc\RTE\UAV.uvprojx`, sửa một dòng `APP_MODE` trong `test_keilc\src\app_Cfg.h`, rồi Build (F7) và nạp bằng ST-Link:
+Mở [project Keil](../firmware/keil/UAV.uvprojx), sửa một dòng `APP_MODE` trong [app_Cfg.h](../firmware/src/app/app_Cfg.h), rồi Build (F7) và nạp bằng ST-Link:
 
 | `APP_MODE` | Chức năng |
 |---|---|
@@ -96,7 +96,7 @@ Mở `test_keilc\RTE\UAV.uvprojx`, sửa một dòng `APP_MODE` trong `test_keil
 | `APP_MODE_MOTOR_BENCH` | Chương trình thử motor/ESC (mục 6). |
 | `APP_MODE_FLIGHT` | Bộ điều khiển cân bằng: lọc Mahony + PID tầng (mục 7). |
 
-### 5.2. Đấu dây (theo `circuit diagram.svg`)
+### 5.2. Đấu dây (theo [sơ đồ mạch](assets/circuit-diagram.svg))
 
 | STM32F103C8T6 | ICM-20602 | BMP388 |
 |---|---|---|
@@ -153,7 +153,7 @@ Kiểm tra chiều trục bằng lệnh `f`: ngóc mũi lên thì Pitch phải d
 
 ## 6. Chạy thử motor bằng Keil uVision
 
-Target `test` trong `test_keilc\RTE\UAV.uvprojx` phát PWM 50 Hz từ TIM2 tới bốn ESC. Tín hiệu PWM có độ rộng xung 1000–2000 µs; cấu hình thử bench giới hạn tối đa `BENCH_SAFE_MAX_PULSE_US` = 2000 µs, bước `BENCH_SAFE_STEP_US` = 10 µs (trong `motor_bench.c`). Chọn `APP_MODE_MOTOR_BENCH` trong `app_Cfg.h`. Build và nạp bằng ST-Link. ESC phải được cấu hình nhận PWM.
+Target `test` trong [project Keil](../firmware/keil/UAV.uvprojx) phát PWM 50 Hz từ TIM2 tới bốn ESC. Tín hiệu PWM có độ rộng xung 1000–2000 µs; cấu hình thử bench giới hạn tối đa `BENCH_SAFE_MAX_PULSE_US` = 2000 µs, bước `BENCH_SAFE_STEP_US` = 10 µs (trong [motor_bench.c](../firmware/src/diagnostics/motor_bench.c)). Chọn `APP_MODE_MOTOR_BENCH` trong [app_Cfg.h](../firmware/src/app/app_Cfg.h). Build và nạp bằng ST-Link. ESC phải được cấu hình nhận PWM.
 
 | Motor | Chân tín hiệu STM32 |
 |---|---|

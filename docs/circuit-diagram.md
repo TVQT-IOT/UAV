@@ -2,14 +2,14 @@
 
 Đây là sơ đồ nguyên lý tham khảo dạng SVG, bố trí các module gọn hơn để chân và đường nối dễ theo dõi. Mở/xem sơ đồ bên dưới; phóng to để đọc tên chân. Đây chưa phải tệp dự án Proteus.
 
-![Sơ đồ mạch UAV dùng STM32F103C8T6](./circuit%20diagram.svg)
+![Sơ đồ mạch UAV dùng STM32F103C8T6](assets/circuit-diagram.svg)
 
 ## Cách đọc sơ đồ
 
 - Các dây SPI, CS và INT hiện được vẽ trực tiếp giữa module cảm biến và chân STM32 tương ứng. Dấu chấm trên dây là điểm nối nhánh; đoạn dây uốn vòng qua dây khác là giao cắt, không nối tại điểm giao.
 - Đỏ là nguồn dương, xanh là tín hiệu, nét đậm là GND; nét đứt vàng là kết nối tùy chọn hoặc cần xác minh.
 - Firmware Keil đấu đúng như hình SVG: hai cảm biến dùng chung SPI1 (`PA5` = SCK, `PA6` = MISO, `PA7` = MOSI), mỗi cảm biến có chân CS riêng.
-- Pin firmware: `PB12` = CS ICM-20602, `PB1` = INT ICM; `PB0` = CS BMP388, `PB10` = INT BMP388. Bảng đầy đủ ở mục 5 của [DOCS.md](./DOCS.md).
+- Pin firmware: `PB12` = CS ICM-20602, `PB1` = INT ICM; `PB0` = CS BMP388, `PB10` = INT BMP388. Bảng đầy đủ ở mục 5 của [tài liệu phần cứng](hardware-guide.md).
 - Nguồn `+3V3` trong sơ đồ lấy từ regulator trên board STM32; xác nhận regulator đủ dòng cho hai module cảm biến. Nguồn 5 V của STM32 chỉ nối qua ngõ vào được board hỗ trợ.
 - Hai chân `CS` tác động mức thấp; giữ chúng ở mức cao khi STM32 khởi động (ví dụ điện trở kéo lên 3,3 V nếu breakout chưa có sẵn) để tránh chọn nhầm cảm biến.
 - Đường VBAT và GND chung được vẽ thành rail; LiPo 3S cấp cho ESC và các bộ hạ áp. Dùng nguồn 5 V phù hợp cho Raspberry Pi và board STM32; các cảm biến dùng 3,3 V theo yêu cầu module.
