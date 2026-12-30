@@ -1,5 +1,7 @@
 # Sơ đồ mạch UAV
 
+**Firmware nRF24L01:** dùng sơ đồ bên dưới cho ESC và cảm biến SPI1; bỏ phần Raspberry Pi/UART và đấu radio SPI2 theo [sơ đồ radio và nút bấm](nrf24-guide.md#đấu-dây).
+
 Đây là sơ đồ nguyên lý tham khảo dạng SVG, bố trí các module gọn hơn để chân và đường nối dễ theo dõi. Mở/xem sơ đồ bên dưới; phóng to để đọc tên chân. Đây chưa phải tệp dự án Proteus.
 
 ![Sơ đồ mạch UAV dùng STM32F103C8T6](assets/circuit-diagram.svg)

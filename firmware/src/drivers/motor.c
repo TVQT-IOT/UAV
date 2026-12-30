@@ -9,11 +9,68 @@
 
 #define MOTOR_ADC_TIMEOUT 100000UL
 
-static uint8_t motor_initialized;
+static volatile uint8_t motor_initialized;
 static uint8_t motor_adc_initialized;
-static uint16_t motor_pulse_us[MOTOR_COUNT];
-static uint16_t motor_target_pulse_us[MOTOR_COUNT];
-static uint32_t motor_last_ramp_tick;
+static volatile uint16_t motor_pulse_us[MOTOR_COUNT];
+static volatile uint16_t motor_target_pulse_us[MOTOR_COUNT];
+static volatile uint32_t motor_last_ramp_tick;
+static volatile uint8_t motor_armed;
+static volatile uint8_t motor_heartbeat_valid;
+static volatile uint32_t motor_last_heartbeat_ms;
+static volatile uint32_t motor_last_stop_ms;
+
+static uint32_t Motor_Lock(void)
+{
+    uint32_t irq_state = __get_PRIMASK();
+
+    __disable_irq();
+    return irq_state;
+}
+
+/* The arm check and writes share a critical section: a STOP IRQ must not
+ * be followed by the rest of an interrupted non-STOP update. */
+static Motor_Status_t Motor_LockArmed(uint32_t *irq_state)
+{
+    Motor_Status_t status;
+    uint32_t state = Motor_Lock();
+
+    if (motor_initialized == 0U)
+    {
+        status = MOTOR_ERR_NOT_INITIALIZED;
+    }
+    else if (motor_armed == 0U)
+    {
+        status = MOTOR_ERR_DISARMED;
+    }
+    else
+    {
+        *irq_state = state;
+        return MOTOR_OK;
+    }
+
+    __set_PRIMASK(state);
+    return status;
+}
+
+static void Motor_SafetyTick(uint32_t now_ms)
+{
+    if (motor_armed == 0U)
+    {
+        return;
+    }
+    if ((uint32_t)(now_ms - motor_last_heartbeat_ms) >= MOTOR_LINK_TIMEOUT_MS)
+    {
+        Motor_Disarm();
+        return;
+    }
+#if (APP_MODE == APP_MODE_FLIGHT)
+    /* Flight writes update this stamp only after publishing a motor vector. */
+    if ((uint32_t)(now_ms - motor_last_ramp_tick) >= MOTOR_FLIGHT_UPDATE_TIMEOUT_MS)
+    {
+        Motor_Disarm();
+    }
+#endif
+}
 
 static uint32_t Motor_GetAPB1TimerClock(void)
 {
@@ -104,6 +161,8 @@ Motor_Status_t Motor_Init(void)
 
     motor_initialized = 0U;
     motor_adc_initialized = 0U;
+    motor_armed = 0U;
+    motor_heartbeat_valid = 0U;
     for (channel = 0U; channel < MOTOR_COUNT; channel++)
     {
         motor_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
@@ -191,15 +250,72 @@ Motor_Status_t Motor_Init(void)
     motor_adc_initialized = 1U;
     motor_initialized = 1U;
     motor_last_ramp_tick = Board_GetTick();
+    motor_last_stop_ms = motor_last_ramp_tick;
     return MOTOR_OK;
+}
+
+void Motor_Heartbeat(uint32_t received_ms)
+{
+    uint32_t state = Motor_Lock();
+    uint32_t now = Board_GetTick();
+    uint32_t age = now - received_ms;
+
+    /* Reception must be after the last STOP, including across tick rollover. */
+    if ((motor_initialized != 0U) && (age < MOTOR_LINK_TIMEOUT_MS) &&
+        (age < (uint32_t)(now - motor_last_stop_ms)))
+    {
+        motor_last_heartbeat_ms = received_ms;
+        motor_heartbeat_valid = 1U;
+    }
+    __set_PRIMASK(state);
+}
+
+Motor_Status_t Motor_TryArm(uint32_t received_ms)
+{
+    Motor_Status_t status;
+    uint32_t state = Motor_Lock();
+    uint32_t now = Board_GetTick();
+    uint32_t since_stop = now - motor_last_stop_ms;
+    uint32_t age = now - received_ms;
+
+    if (motor_initialized == 0U)
+    {
+        status = MOTOR_ERR_NOT_INITIALIZED;
+    }
+    else if ((motor_heartbeat_valid == 0U) ||
+             ((uint32_t)(now - motor_last_heartbeat_ms) >= MOTOR_LINK_TIMEOUT_MS) ||
+             ((uint32_t)(now - motor_last_heartbeat_ms) < age) ||
+             (age >= MOTOR_LINK_TIMEOUT_MS) || (age >= since_stop))
+    {
+        status = MOTOR_ERR_LINK;
+    }
+    else if ((since_stop - age) < MOTOR_STOP_HOLD_MS)
+    {
+        status = MOTOR_ERR_STOP_HOLD;
+    }
+    else
+    {
+#if (APP_MODE == APP_MODE_FLIGHT)
+        motor_last_ramp_tick = now;
+#endif
+        Board_SetTickHook(Motor_SafetyTick);
+        motor_armed = 1U;
+        status = MOTOR_OK;
+    }
+    __set_PRIMASK(state);
+    return status;
+}
+
+uint8_t Motor_IsArmed(void)
+{
+    return motor_armed;
 }
 
 Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
 {
-    if (motor_initialized == 0U)
-    {
-        return MOTOR_ERR_NOT_INITIALIZED;
-    }
+    Motor_Status_t status;
+    uint32_t irq_state;
+
     if (channel >= MOTOR_CHANNEL_COUNT)
     {
         return MOTOR_ERR_CHANNEL;
@@ -210,17 +326,22 @@ Motor_Status_t Motor_SetPulseUs(Motor_Channel_t channel, uint16_t pulse_us)
         return MOTOR_ERR_PULSE_RANGE;
     }
 
+    status = Motor_LockArmed(&irq_state);
+    if (status != MOTOR_OK)
+    {
+        return status;
+    }
     motor_target_pulse_us[channel] = pulse_us;
+    __set_PRIMASK(irq_state);
     return MOTOR_OK;
 }
 
 Motor_Status_t Motor_SetPulseUsImmediate(Motor_Channel_t channel,
                                          uint16_t pulse_us)
 {
-    if (motor_initialized == 0U)
-    {
-        return MOTOR_ERR_NOT_INITIALIZED;
-    }
+    Motor_Status_t status;
+    uint32_t irq_state;
+
     if (channel >= MOTOR_CHANNEL_COUNT)
     {
         return MOTOR_ERR_CHANNEL;
@@ -231,10 +352,16 @@ Motor_Status_t Motor_SetPulseUsImmediate(Motor_Channel_t channel,
         return MOTOR_ERR_PULSE_RANGE;
     }
 
+    status = Motor_LockArmed(&irq_state);
+    if (status != MOTOR_OK)
+    {
+        return status;
+    }
     motor_target_pulse_us[channel] = pulse_us;
     motor_pulse_us[channel] = pulse_us;
     Motor_SetCompare(channel, pulse_us);
     motor_last_ramp_tick = Board_GetTick();
+    __set_PRIMASK(irq_state);
     return MOTOR_OK;
 }
 
@@ -257,12 +384,10 @@ Motor_Status_t Motor_SetAllPulseUs(uint16_t pulse_us)
 
 Motor_Status_t Motor_WriteAllImmediate(const uint16_t pulse_us[MOTOR_CHANNEL_COUNT])
 {
+    Motor_Status_t status;
+    uint32_t irq_state;
     uint8_t channel;
 
-    if (motor_initialized == 0U)
-    {
-        return MOTOR_ERR_NOT_INITIALIZED;
-    }
     if (pulse_us == 0)
     {
         return MOTOR_ERR_ARGUMENT;
@@ -275,61 +400,95 @@ Motor_Status_t Motor_WriteAllImmediate(const uint16_t pulse_us[MOTOR_CHANNEL_COU
             return MOTOR_ERR_PULSE_RANGE;
         }
     }
+    status = Motor_LockArmed(&irq_state);
+    if (status != MOTOR_OK)
+    {
+        return status;
+    }
+    /* IRQ masking cannot stop a timer overflow. Prevent a partial transfer
+     * from the four CCR preloads if the frame wraps during these writes. */
+    TIM_UpdateDisableConfig(TIM2, ENABLE);
     for (channel = 0U; channel < MOTOR_COUNT; channel++)
     {
         motor_target_pulse_us[channel] = pulse_us[channel];
         motor_pulse_us[channel] = pulse_us[channel];
         Motor_SetCompare((Motor_Channel_t)channel, pulse_us[channel]);
     }
+    TIM_UpdateDisableConfig(TIM2, DISABLE);
     motor_last_ramp_tick = Board_GetTick();
+    __set_PRIMASK(irq_state);
     return MOTOR_OK;
 }
 
 Motor_Status_t Motor_Update(void)
 {
+    Motor_Status_t status;
+    uint32_t irq_state;
     uint32_t current_tick;
     uint8_t channel;
 
-    if (motor_initialized == 0U)
+    status = Motor_LockArmed(&irq_state);
+    if (status != MOTOR_OK)
     {
-        return MOTOR_ERR_NOT_INITIALIZED;
+        return (status == MOTOR_ERR_DISARMED) ? MOTOR_OK : status;
     }
 
     current_tick = Board_GetTick();
-    if ((uint32_t)(current_tick - motor_last_ramp_tick) <
+    if ((uint32_t)(current_tick - motor_last_ramp_tick) >=
         MOTOR_PWM_RAMP_INTERVAL_MS)
     {
-        return MOTOR_OK;
+        motor_last_ramp_tick = current_tick;
+        for (channel = MOTOR_CH1; channel < MOTOR_CHANNEL_COUNT; channel++)
+        {
+            uint16_t step = (motor_target_pulse_us[channel] <
+                             motor_pulse_us[channel]) ?
+                MOTOR_PWM_RAMP_DOWN_STEP_US : MOTOR_PWM_RAMP_UP_STEP_US;
+
+            motor_pulse_us[channel] = Motor_ApproachPulse(
+                motor_pulse_us[channel], motor_target_pulse_us[channel], step);
+            Motor_SetCompare((Motor_Channel_t)channel, motor_pulse_us[channel]);
+        }
     }
-    motor_last_ramp_tick = current_tick;
-
-    for (channel = MOTOR_CH1; channel < MOTOR_CHANNEL_COUNT; channel++)
-    {
-        uint16_t step = (motor_target_pulse_us[channel] <
-                         motor_pulse_us[channel]) ?
-            MOTOR_PWM_RAMP_DOWN_STEP_US : MOTOR_PWM_RAMP_UP_STEP_US;
-
-        motor_pulse_us[channel] = Motor_ApproachPulse(
-            motor_pulse_us[channel],
-            motor_target_pulse_us[channel],
-            step);
-        Motor_SetCompare((Motor_Channel_t)channel, motor_pulse_us[channel]);
-    }
-
+    __set_PRIMASK(irq_state);
     return MOTOR_OK;
+}
+
+static void Motor_StopLocked(uint32_t now_ms)
+{
+    uint8_t channel;
+
+    if (motor_initialized != 0U)
+    {
+        TIM_UpdateDisableConfig(TIM2, ENABLE);
+        for (channel = 0U; channel < MOTOR_COUNT; channel++)
+        {
+            motor_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+            motor_target_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
+            Motor_SetCompare((Motor_Channel_t)channel, MOTOR_PWM_STOP_PULSE_US);
+        }
+        TIM_UpdateDisableConfig(TIM2, DISABLE);
+        motor_last_ramp_tick = now_ms;
+    }
 }
 
 void Motor_Stop(void)
 {
-    uint8_t channel;
+    uint32_t state = Motor_Lock();
 
-    for (channel = 0U; channel < MOTOR_COUNT; channel++)
-    {
-        motor_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
-        motor_target_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
-        Motor_SetCompare((Motor_Channel_t)channel, MOTOR_PWM_STOP_PULSE_US);
-    }
-    motor_last_ramp_tick = Board_GetTick();
+    Motor_StopLocked(Board_GetTick());
+    __set_PRIMASK(state);
+}
+
+void Motor_Disarm(void)
+{
+    uint32_t state = Motor_Lock();
+    uint32_t now = Board_GetTick();
+
+    motor_armed = 0U;
+    motor_heartbeat_valid = 0U;
+    motor_last_stop_ms = now;
+    Motor_StopLocked(now);
+    __set_PRIMASK(state);
 }
 
 Motor_Status_t Motor_Arm(void)
@@ -341,7 +500,7 @@ Motor_Status_t Motor_Arm(void)
         return MOTOR_ERR_NOT_INITIALIZED;
     }
 
-    Motor_Stop();
+    Motor_Disarm();
     start_tick = Board_GetTick();
     while ((uint32_t)(Board_GetTick() - start_tick) < MOTOR_ESC_ARM_TIME_MS)
     {

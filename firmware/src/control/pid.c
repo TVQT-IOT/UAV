@@ -88,3 +88,21 @@ float PID_Update(PID_t *pid, float setpoint, float measurement, float dt,
     pid->output = PID_Clamp(unclamped, pid->output_limit);
     return pid->output;
 }
+
+uint8_t PID_RejectIntegralIfLimited(PID_t *pid, float previous_integral,
+                                    float applied_output)
+{
+    float blocked = pid->output - applied_output;
+    float step = pid->integral - previous_integral;
+
+    if (((blocked > 0.0f) && (step > 0.0f)) ||
+        ((blocked < 0.0f) && (step < 0.0f)))
+    {
+        pid->integral = previous_integral;
+        pid->i_term = previous_integral;
+        pid->output = PID_Clamp(pid->p_term + pid->i_term + pid->d_term,
+                                pid->output_limit);
+        return 1U;
+    }
+    return 0U;
+}

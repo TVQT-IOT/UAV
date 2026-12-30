@@ -275,8 +275,8 @@ void SensorProbe_Run(SensorProbe_Result_t *result, uint8_t verbose)
          ((result->bmp_port != SPI_BUS_BMP_DEFAULT_PORT) ||
           (result->bmp_mode != SPI_BUS_BMP_DEFAULT_MODE))))
     {
-        UART_WriteString("  Ghi chu: de che do FLIGHT dung dung cau hinh nay, "
-                         "sua trong spi_bus_Cfg.h:\r\n");
+        UART_WriteString("  FLIGHT cung tu do SPI khi khoi dong. "
+                         "Neu can doi mac dinh, sua trong spi_bus_Cfg.h:\r\n");
         UART_Printf("    #define SPI_BUS_ICM_DEFAULT_MODE  SPI_BUS_MODE_%u\r\n",
                     (unsigned)result->icm_mode);
         if (result->bmp_found != 0U)

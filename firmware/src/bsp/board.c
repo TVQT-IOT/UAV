@@ -1,6 +1,8 @@
 #include "board.h"
 
 #include "stm32f10x.h"
+#include "stm32f10x_gpio.h"
+#include "stm32f10x_rcc.h"
 
 /*
  * The firmware uses the C library (vsnprintf, math). Make sure no ARM
@@ -33,24 +35,54 @@ char *_sys_command_string(char *command, int length)
 }
 
 static volatile uint32_t board_tick_ms;
+static Board_TickHook_t volatile board_tick_hook;
 
 uint8_t Board_Init(void)
 {
     SystemCoreClockUpdate();
 
+    board_tick_ms = 0U;
+    board_tick_hook = 0;
     if ((SystemCoreClock < 1000000U) ||
         (SysTick_Config(SystemCoreClock / 1000U) != 0U))
     {
         return 0U;
     }
 
-    board_tick_ms = 0U;
     return 1U;
+}
+
+void Board_StatusLedInit(void)
+{
+    GPIO_InitTypeDef gpio;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
+    GPIO_SetBits(GPIOC, GPIO_Pin_13);
+    gpio.GPIO_Pin = GPIO_Pin_13;
+    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
+    gpio.GPIO_Speed = GPIO_Speed_2MHz;
+    GPIO_Init(GPIOC, &gpio);
+}
+
+void Board_StatusLedSet(uint8_t on)
+{
+    GPIO_WriteBit(GPIOC, GPIO_Pin_13, (on != 0U) ? Bit_RESET : Bit_SET);
+}
+
+void Board_SetTickHook(Board_TickHook_t hook)
+{
+    board_tick_hook = hook;
 }
 
 void SysTick_Handler(void)
 {
-    board_tick_ms++;
+    Board_TickHook_t hook = board_tick_hook;
+    uint32_t now = ++board_tick_ms;
+
+    if (hook != 0)
+    {
+        hook(now);
+    }
 }
 
 uint32_t Board_GetTick(void)

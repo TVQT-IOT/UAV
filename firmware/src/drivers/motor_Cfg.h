@@ -28,6 +28,17 @@
 #define MOTOR_PWM_RAMP_UP_STEP_US     5U
 #define MOTOR_PWM_RAMP_DOWN_STEP_US   10U
 
+/* Shared by MOTOR_BENCH and FLIGHT. Only a fresh '.' keeps the link alive. */
+#define MOTOR_LINK_TIMEOUT_MS        1000U
+#define MOTOR_STOP_HOLD_MS           100U
+/* FLIGHT only: stop independently of the main loop if PWM updates stall. */
+#define MOTOR_FLIGHT_UPDATE_TIMEOUT_MS 25U
+
+#if (MOTOR_LINK_TIMEOUT_MS <= MOTOR_STOP_HOLD_MS) || \
+    (MOTOR_STOP_HOLD_MS <= (1000UL / MOTOR_PWM_FREQUENCY_HZ))
+#error STOP hold must exceed one PWM frame and be shorter than the link timeout
+#endif
+
 /* Keep the ESC at minimum pulse while it arms. */
 #define MOTOR_ESC_ARM_TIME_MS        2000U
 

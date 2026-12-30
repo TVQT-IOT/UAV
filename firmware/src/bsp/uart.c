@@ -3,11 +3,14 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "board.h"
 #include "stm32f10x.h"
 #include "stm32f10x_gpio.h"
 #include "stm32f10x_rcc.h"
 #include "stm32f10x_usart.h"
 #include "uart_Cfg.h"
+
+#define UART_RX_ERROR_FLAGS (USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)
 
 #if ((UART_TX_BUFFER_SIZE & (UART_TX_BUFFER_SIZE - 1U)) != 0U) || \
     ((UART_RX_BUFFER_SIZE & (UART_RX_BUFFER_SIZE - 1U)) != 0U)
@@ -20,9 +23,83 @@ static uint8_t uart_tx_buffer[UART_TX_BUFFER_SIZE];
 static volatile uint16_t uart_tx_head;
 static volatile uint16_t uart_tx_tail;
 
-static uint8_t uart_rx_buffer[UART_RX_BUFFER_SIZE];
+static volatile uint8_t uart_rx_buffer[UART_RX_BUFFER_SIZE];
+static volatile uint32_t uart_rx_time_ms[UART_RX_BUFFER_SIZE];
 static volatile uint16_t uart_rx_head;
 static volatile uint16_t uart_rx_tail;
+static volatile uint8_t uart_rx_events;
+static UART_IsStopKey_t volatile uart_is_stop_key;
+static UART_OnStop_t volatile uart_on_stop;
+
+static uint32_t UART_Lock(void)
+{
+    uint32_t irq_state = __get_PRIMASK();
+
+    __disable_irq();
+    return irq_state;
+}
+
+static void UART_DiscardRxLocked(void)
+{
+    uart_rx_tail = uart_rx_head;
+    if ((USART1->SR & (USART_SR_RXNE | UART_RX_ERROR_FLAGS)) != 0U)
+    {
+        (void)USART1->DR;
+    }
+}
+
+void UART_DiscardRx(void)
+{
+    uint32_t state = UART_Lock();
+
+    if (uart_initialized != 0U)
+    {
+        UART_DiscardRxLocked();
+    }
+    __set_PRIMASK(state);
+}
+
+void UART_EnableControlRx(UART_IsStopKey_t is_stop_key, UART_OnStop_t on_stop)
+{
+    uint32_t state = UART_Lock();
+
+    if (uart_initialized != 0U)
+    {
+        UART_DiscardRxLocked();
+        uart_rx_events = 0U;
+        uart_is_stop_key = is_stop_key;
+        uart_on_stop = on_stop;
+    }
+    __set_PRIMASK(state);
+}
+
+uint8_t UART_TakeControlRxEvents(void)
+{
+    uint32_t state = UART_Lock();
+    uint8_t events = uart_rx_events;
+
+    if (events != 0U)
+    {
+        UART_DiscardRxLocked();
+        uart_rx_events = 0U;
+    }
+    __set_PRIMASK(state);
+    return events;
+}
+
+static void UART_TripControlRx(uint8_t event)
+{
+    if (uart_on_stop != 0)
+    {
+        uint8_t previous = uart_rx_events;
+
+        uart_rx_events |= event;
+        if (previous == 0U)
+        {
+            uart_on_stop();
+        }
+    }
+}
 
 UART_Status_t UART_Init(uint32_t baud_rate)
 {
@@ -63,8 +140,12 @@ UART_Status_t UART_Init(uint32_t baud_rate)
     uart_tx_tail = 0U;
     uart_rx_head = 0U;
     uart_rx_tail = 0U;
+    uart_rx_events = 0U;
+    uart_is_stop_key = 0;
+    uart_on_stop = 0;
 
     USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);
+    USART_ITConfig(USART1, USART_IT_ERR, ENABLE);
     NVIC_SetPriority(USART1_IRQn, UART_IRQ_PRIORITY);
     NVIC_EnableIRQ(USART1_IRQn);
     USART_Cmd(USART1, ENABLE);
@@ -77,17 +158,35 @@ void USART1_IRQHandler(void)
 {
     uint16_t status = USART1->SR;
 
-    /* RXNE or overrun: reading DR clears both flags. */
-    if ((status & (USART_SR_RXNE | USART_SR_ORE)) != 0U)
+    /* Reading SR then DR clears RXNE and the STM32F1 receive errors. */
+    if ((status & (USART_SR_RXNE | UART_RX_ERROR_FLAGS)) != 0U)
     {
         uint8_t data = (uint8_t)USART1->DR;
-        uint16_t next = (uint16_t)((uart_rx_head + 1U) &
-                                   (UART_RX_BUFFER_SIZE - 1U));
 
-        if (next != uart_rx_tail)
+        if ((status & UART_RX_ERROR_FLAGS) != 0U)
         {
-            uart_rx_buffer[uart_rx_head] = data;
-            uart_rx_head = next;
+            UART_TripControlRx(UART_RX_EVENT_ERROR);
+        }
+        else if ((uart_is_stop_key != 0) && (uart_is_stop_key((char)data) != 0U))
+        {
+            /* Recognize STOP before checking available ring slots. */
+            UART_TripControlRx(UART_RX_EVENT_STOP);
+        }
+        else if (uart_rx_events == 0U)
+        {
+            uint16_t next = (uint16_t)((uart_rx_head + 1U) &
+                                       (UART_RX_BUFFER_SIZE - 1U));
+
+            if (next != uart_rx_tail)
+            {
+                uart_rx_buffer[uart_rx_head] = data;
+                uart_rx_time_ms[uart_rx_head] = Board_GetTick();
+                uart_rx_head = next;
+            }
+            else
+            {
+                UART_TripControlRx(UART_RX_EVENT_ERROR);
+            }
         }
     }
 
@@ -133,8 +232,10 @@ UART_Status_t UART_WriteChar(char character)
     return UART_OK;
 }
 
-UART_Status_t UART_TryReadChar(char *character)
+UART_Status_t UART_TryReadTimedChar(char *character, uint32_t *received_ms)
 {
+    uint16_t tail = uart_rx_tail;
+
     if (uart_initialized == 0U)
     {
         return UART_ERR_NOT_INITIALIZED;
@@ -143,15 +244,23 @@ UART_Status_t UART_TryReadChar(char *character)
     {
         return UART_ERR_ARGUMENT;
     }
-    if (uart_rx_tail == uart_rx_head)
+    if ((uart_rx_events != 0U) || (tail == uart_rx_head))
     {
         return UART_ERR_NO_DATA;
     }
 
-    *character = (char)uart_rx_buffer[uart_rx_tail];
-    uart_rx_tail = (uint16_t)((uart_rx_tail + 1U) &
-                              (UART_RX_BUFFER_SIZE - 1U));
+    *character = (char)uart_rx_buffer[tail];
+    if (received_ms != 0)
+    {
+        *received_ms = uart_rx_time_ms[tail];
+    }
+    uart_rx_tail = (uint16_t)((tail + 1U) & (UART_RX_BUFFER_SIZE - 1U));
     return UART_OK;
+}
+
+UART_Status_t UART_TryReadChar(char *character)
+{
+    return UART_TryReadTimedChar(character, 0);
 }
 
 uint16_t UART_GetTxFree(void)

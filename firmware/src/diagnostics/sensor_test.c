@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "ahrs.h"
+#include "ahrs_Cfg.h"
 #include "bmp.h"
 #include "bmp_Cfg.h"
 #include "board.h"
@@ -51,6 +52,7 @@ static float st_ground_pressure_pa;
 static float st_accel_body[3];
 static float st_gyro_body[3];
 static uint8_t st_icm_valid;
+static uint8_t st_attitude_ready;
 static uint8_t st_bmp_valid;
 static uint8_t st_stream = ST_STREAM_NONE;
 static uint8_t st_csv;
@@ -421,10 +423,13 @@ static void ST_IcmTestGyroCal(void)
 
     ST_Begin("ICM", 8U, "Hieu chuan bias gyro (1000 mau, GIU YEN board)");
     status = ICM_CalibrateGyro(1000U, &result);
-    UART_Printf("    Bias[dps] : X=%+.3f Y=%+.3f Z=%+.3f\r\n",
-                result.mean[0], result.mean[1], result.mean[2]);
-    UART_Printf("    Nhieu[dps]: X=%.3f Y=%.3f Z=%.3f (RMS)\r\n",
-                result.std_dev[0], result.std_dev[1], result.std_dev[2]);
+    if ((status == ICM_OK) || (status == ICM_ERR_MOTION))
+    {
+        UART_Printf("    Trung binh[dps]: X=%+.3f Y=%+.3f Z=%+.3f\r\n",
+                    result.mean[0], result.mean[1], result.mean[2]);
+        UART_Printf("    Nhieu[dps]: X=%.3f Y=%.3f Z=%.3f (RMS)\r\n",
+                    result.std_dev[0], result.std_dev[1], result.std_dev[2]);
+    }
     UART_Printf("    Ket qua: %s\r\n", ICM_StatusString(status));
     ST_End(&st_icm_score, (uint8_t)(status == ICM_OK));
 }
@@ -998,13 +1003,9 @@ static void ST_SetGroundReference(void)
 
 static void ST_ResetAttitude(void)
 {
-    ICM_Data_t data;
-
-    if ((st_icm_ready != 0U) && (ICM_Read(&data) == ICM_OK))
-    {
-        AHRS_MapToBody(data.accel_g, st_accel_body);
-        AHRS_Reset(&st_ahrs, st_accel_body);
-    }
+    /* The live loop will seed the quaternion from the next valid sample. */
+    st_attitude_ready = 0U;
+    st_icm_valid = 0U;
 }
 
 static void ST_PrintMenu(void)
@@ -1066,10 +1067,17 @@ static void ST_StreamLine(void)
                     st_icm.accel_g[0], st_icm.accel_g[1], st_icm.accel_g[2],
                     st_icm.gyro_dps[0], st_icm.gyro_dps[1], st_icm.gyro_dps[2],
                     st_icm.temperature_c);
-        UART_Printf("%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f\r\n",
-                    st_bmp.pressure_pa, st_bmp.temperature_c, alt_rel,
-                    st_ahrs.roll_deg, st_ahrs.pitch_deg, st_ahrs.yaw_deg,
-                    st_alt.altitude_m, st_alt.velocity_mps);
+        UART_Printf("%.2f,%.2f,%.3f,", st_bmp.pressure_pa, st_bmp.temperature_c, alt_rel);
+        if ((st_attitude_ready != 0U) && (st_icm_valid != 0U))
+        {
+            UART_Printf("%.2f,%.2f,%.2f,", st_ahrs.roll_deg, st_ahrs.pitch_deg,
+                        st_ahrs.yaw_deg);
+        }
+        else
+        {
+            UART_WriteString("nan,nan,nan,");
+        }
+        UART_Printf("%.3f,%.3f\r\n", st_alt.altitude_m, st_alt.velocity_mps);
         return;
     }
 
@@ -1093,9 +1101,13 @@ static void ST_StreamLine(void)
                     st_bmp.temperature_c, st_bmp.altitude_m, alt_rel,
                     st_alt.baro_altitude_m);
     }
-    if (((st_stream == ST_STREAM_ATT) || (st_stream == ST_STREAM_ALL)) &&
-        (st_icm_valid != 0U))
+    if ((st_stream == ST_STREAM_ATT) || (st_stream == ST_STREAM_ALL))
     {
+        if ((st_attitude_ready == 0U) || (st_icm_valid == 0U))
+        {
+            UART_WriteString("ATT: cho mau IMU hop le\r\n");
+            return;
+        }
         AHRS_AccelAngles(st_accel_body, &acc_roll, &acc_pitch);
         UART_Printf("ATT %7lu | Roll=%+7.2f Pitch=%+7.2f Yaw=%+7.2f | "
                     "accRoll=%+7.2f accPitch=%+7.2f | h=%+.2f m vz=%+.2f m/s\r\n",
@@ -1135,12 +1147,17 @@ static void ST_CalibrateGyroCommand(void)
     UART_WriteString("Hieu chuan gyro... giu yen 2 s\r\n");
     UART_Flush();
     status = ICM_CalibrateGyro(1000U, &result);
-    UART_Printf("Gyro bias[dps] X=%+.3f Y=%+.3f Z=%+.3f nhieu=%.3f/%.3f/%.3f"
-                " -> %s\r\n",
-                result.mean[0], result.mean[1], result.mean[2],
-                result.std_dev[0], result.std_dev[1], result.std_dev[2],
-                ICM_StatusString(status));
-    ST_ResetAttitude();
+    if (status == ICM_OK)
+    {
+        UART_Printf("Gyro bias[dps] X=%+.3f Y=%+.3f Z=%+.3f nhieu=%.3f/%.3f/%.3f\r\n",
+                    result.bias[0], result.bias[1], result.bias[2],
+                    result.std_dev[0], result.std_dev[1], result.std_dev[2]);
+        ST_ResetAttitude();
+    }
+    else
+    {
+        UART_Printf("Gyro: %s; khong doi bias.\r\n", ICM_StatusString(status));
+    }
 }
 
 static void ST_CalibrateAccelCommand(void)
@@ -1155,17 +1172,20 @@ static void ST_CalibrateAccelCommand(void)
     UART_WriteString("Hieu chuan accel... dat board PHANG va giu yen\r\n");
     UART_Flush();
     status = ICM_CalibrateAccelLevel(500U, &result);
-    UART_Printf("Accel trung binh[g] X=%+.4f Y=%+.4f Z=%+.4f -> %s\r\n",
-                result.mean[0], result.mean[1], result.mean[2],
-                ICM_StatusString(status));
     if (status == ICM_OK)
     {
+        UART_Printf("Accel trung binh[g] X=%+.4f Y=%+.4f Z=%+.4f -> OK\r\n",
+                    result.mean[0], result.mean[1], result.mean[2]);
         UART_WriteString("De luu vinh vien, sua trong icm_Cfg.h:\r\n");
         UART_Printf("  #define ICM_ACCEL_BIAS_X_G  (%.4ff)\r\n", result.bias[0]);
         UART_Printf("  #define ICM_ACCEL_BIAS_Y_G  (%.4ff)\r\n", result.bias[1]);
         UART_Printf("  #define ICM_ACCEL_BIAS_Z_G  (%.4ff)\r\n", result.bias[2]);
+        ST_ResetAttitude();
     }
-    ST_ResetAttitude();
+    else
+    {
+        UART_Printf("Accel: %s; khong doi bias.\r\n", ICM_StatusString(status));
+    }
 }
 
 static void ST_RunAllTests(void)
@@ -1328,9 +1348,22 @@ void SensorTest_Run(void)
             {
                 AHRS_MapToBody(st_icm.accel_g, st_accel_body);
                 AHRS_MapToBody(st_icm.gyro_dps, st_gyro_body);
-                AHRS_Update(&st_ahrs, st_gyro_body, st_accel_body, dt);
-                Alt_Predict(&st_alt,
-                            AHRS_GetVerticalAccel(&st_ahrs, st_accel_body), dt);
+                if (st_attitude_ready == 0U)
+                {
+                    float norm = ST_Norm3(st_accel_body);
+
+                    if ((norm > AHRS_ACC_MIN_G) && (norm < AHRS_ACC_MAX_G))
+                    {
+                        AHRS_Reset(&st_ahrs, st_accel_body);
+                        st_attitude_ready = 1U;
+                    }
+                }
+                else
+                {
+                    AHRS_Update(&st_ahrs, st_gyro_body, st_accel_body, dt);
+                    Alt_Predict(&st_alt,
+                                AHRS_GetVerticalAccel(&st_ahrs, st_accel_body), dt);
+                }
             }
         }
 

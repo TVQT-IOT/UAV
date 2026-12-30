@@ -68,6 +68,7 @@
 #define ICM_GYRO_CAL_MAX_STD_DPS    0.6f     /* board must be still */
 #define ICM_GYRO_CAL_MAX_BIAS_DPS   20.0f
 #define ICM_ACCEL_CAL_MAX_STD_G     0.03f
+#define ICM_ACCEL_CAL_MAX_TILT_TAN  0.0875f  /* tan(5 deg), board must be level */
 
 /* Accel trim (g, chip axes) applied at ICM_Init. Run 'l' (level calibration)
  * in SENSOR_TEST mode and copy the printed values here to keep them. */
