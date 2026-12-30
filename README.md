@@ -1,29 +1,18 @@
 # UAV
 
-Firmware STM32F103C8T6 dùng Keil µVision.
+Firmware Keil µVision cho hai STM32F103C8T6 Blue Pill giao tiếp qua nRF24L01. Một nút ở tay phát đổi giữa yêu cầu lên và hạ xuống. **Hiện chỉ thử chu trình với ESC ở mức dừng, chưa bay tự động.** BMP388 cung cấp độ cao tham khảo, không xác nhận chạm đất.
 
-## Cấu trúc thư mục
+## Build
 
-```text
-firmware/
-├── keil/             # Project Keil, cấu hình debug và RTE
-└── src/
-    ├── app/          # Điểm vào, cấu hình chế độ và ứng dụng bay
-    ├── bsp/          # Khởi tạo bo mạch, SPI và UART
-    ├── control/      # AHRS và PID
-    ├── diagnostics/  # Kiểm tra cảm biến và motor
-    └── drivers/      # Driver ICM-20602, BMP388 và motor
+Mở [UAV.uvprojx](firmware/keil/UAV.uvprojx), chọn target rồi nhấn **F7**:
 
-docs/
-├── hardware-guide.md # Hướng dẫn phần cứng và kiểm tra
-├── circuit-diagram.md
-└── assets/           # Hình sơ đồ mạch và sơ đồ chân ESC
-```
+| Target | Bo đích | Vai trò |
+|---|---|---|
+| `NRF_RX` | Blue Pill trên drone | Nhận radio, mô phỏng cất/giữ/hạ, tính cân bằng nhưng không cho ARM |
+| `NRF_TX` | Blue Pill ở tay bấm | Đọc nút, chống dội và phát radio |
 
-## Build firmware
+Xem [sơ đồ đấu hai module, nút bấm và cách thử qua LED](docs/nrf24-guide.md). UART điều khiển, motor bench và sensor test không còn trong hai target. Các tệp chẩn đoán cũ được giữ làm tham khảo, không cần chúng để dùng firmware radio.
 
-1. Mở [UAV.uvprojx](firmware/keil/UAV.uvprojx) trong Keil µVision và chọn target `test`.
-2. Chọn chế độ bằng `APP_MODE` trong [app_Cfg.h](firmware/src/app/app_Cfg.h). Mặc định là `APP_MODE_SENSOR_TEST`.
-3. Nhấn **F7** để build. Các tệp build nằm trong `firmware/keil/Objects/` và `firmware/keil/Listings/` và không được theo dõi bởi Git.
+## Kiểm thử không cần phần cứng
 
-Xem [hướng dẫn phần cứng](docs/hardware-guide.md) và [sơ đồ mạch](docs/circuit-diagram.md) để biết thêm chi tiết.
+Chạy `sh firmware/tests/run-host-tests.sh` trong Git Bash hoặc shell có GCC native. Các bài kiểm tra mô phỏng nút, gói trùng/cũ, mất liên kết, trạng thái hạ, giới hạn mixer và các giao dịch SPI của driver radio. Chúng không kiểm tra tín hiệu radio hoặc lực đẩy trên phần cứng.

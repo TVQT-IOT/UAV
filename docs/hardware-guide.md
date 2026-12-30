@@ -1,5 +1,7 @@
 # Tài liệu phần cứng UAV
 
+Firmware hiện tại dùng [hai Blue Pill và nRF24L01](nrf24-guide.md). Sơ đồ motor, nguồn và chân cảm biến bên dưới vẫn dùng để đối chiếu. Hướng dẫn Raspberry Pi/UART, chế độ chẩn đoán và lệnh trong mục 5–7 mô tả **firmware cũ**, không có trong hai target `NRF_RX`/`NRF_TX`.
+
 ## 1. Sơ đồ chân ESC 4-in-1
 
 ### 1.1. Đầu nối 8 pin
@@ -114,7 +116,7 @@ UART: PA9 (TX) → RX của USB–UART 3,3 V, PA10 (RX) → TX, GND chung. Hercu
 
 ### 5.3. Bài test tự động khi khởi động
 
-Đặt board nằm yên trên mặt phẳng rồi reset. Trước các bài test, firmware chạy **SPI SCAN**: thử ICM ở SPI mode 3/0 (hai tốc độ) và thử BMP trên SPI1 (PA5/6/7) và SPI2 (PB13/14/15), rồi tự chọn tổ hợp trả lời đúng. Kết quả scan in ra dòng cần sửa trong `spi_bus_Cfg.h` để chế độ FLIGHT dùng cùng cấu hình. Bài test mất khoảng 15 giây; mỗi mục in chi tiết và kết quả `PASS`/`FAIL`, cuối cùng in tổng kết.
+Đặt board nằm yên trên mặt phẳng rồi reset. Trước các bài test, firmware chạy **SPI SCAN**: thử ICM ở SPI mode 3/0 (hai tốc độ) và thử BMP trên SPI1 (PA5/6/7) và SPI2 (PB13/14/15), rồi tự chọn tổ hợp trả lời đúng. `FLIGHT` cũng tự dò khi khởi động; chỉ sửa `spi_bus_Cfg.h` nếu cần đổi cấu hình mặc định. Bài test mất khoảng 15 giây; mỗi mục in chi tiết và kết quả `PASS`/`FAIL`, cuối cùng in tổng kết.
 
 | Mục | ICM-20602 | Mục | BMP388 |
 |---|---|---|---|
@@ -162,41 +164,53 @@ Target `test` trong [project Keil](../firmware/keil/UAV.uvprojx) phát PWM 50 Hz
 | 3 | PA2 |
 | 4 | PA3 |
 
-Nối dây tín hiệu ESC 1/2/3/4 lần lượt tới PA0/PA1/PA2/PA3. Nối GND tín hiệu STM32–ESC chung. UART1 dùng 115200 baud, 8-N-1: TX adapter → PA10/RX STM32, RX adapter → PA9/TX STM32, GND chung. Mở terminal UART và gửi từng lệnh:
+Nối dây tín hiệu ESC 1/2/3/4 lần lượt tới PA0/PA1/PA2/PA3. Nối GND tín hiệu STM32–ESC chung. UART1 dùng 115200 baud, 8-N-1: TX adapter → PA10/RX STM32, RX adapter → PA9/TX STM32, GND chung.
+
+**Quy tắc UART chung cho MOTOR_BENCH và FLIGHT:** Đợi `READY`, gửi ký tự heartbeat `.` định kỳ (ví dụ mỗi 250 ms), rồi gửi `A` riêng để ARM. Chỉ heartbeat hợp lệ ngoài dòng PID mới gia hạn kết nối. Nếu trong 1000 ms không nhận heartbeat hợp lệ, có lỗi nhận/tràn UART, hoặc có lệnh STOP, firmware về xung dừng và khóa motor. Để chạy lại, đợi ít nhất 100 ms sau STOP, gửi heartbeat mới và `A` mới. Lệnh cũ trong hàng đợi không được dùng để chạy lại. Timeout và thời gian giữ STOP nằm trong [motor_Cfg.h](../firmware/src/drivers/motor_Cfg.h).
+
+Lỗi mất heartbeat được xử lý bằng SysTick, còn STOP ưu tiên và lỗi RX được xử lý trong ngắt UART. Xung 1000 µs lên chân theo kỳ cập nhật PWM, không phải cắt nguồn ESC. Cơ chế này cần CPU và ngắt còn hoạt động; không thay cho đường ngắt công suất độc lập. Thử các trường hợp mất heartbeat và STOP bằng cách đo xung với **ESC ngắt nguồn** trước.
+
+Lệnh MOTOR_BENCH:
 
 | Lệnh | Tác dụng |
 |---|---|
-| `a` | Chọn chế độ cả bốn motor và dừng tất cả. Lần `+` đầu áp dụng đồng thời các xung bench đã đo: M1=1165, M2=1150, M3=1165, M4=1343 µs. Các lần `+`/`-` tiếp theo tăng/giảm cùng một offset 10 µs cho cả bốn bằng ramp mềm. |
-| `s` | Chọn chế độ thử riêng một motor và dừng tất cả. |
-| `1`–`4` | Chọn motor 1–4. Đổi lựa chọn sẽ dừng trước đó; nhập số trong chế độ cả bốn sẽ dừng tất cả và chuyển sang thử riêng. |
-| `+` hoặc `=` | Ở chế độ riêng, lần đầu áp dụng ngưỡng đã đo của motor đang chọn; các lần sau tăng 10 µs. Ở chế độ `a`, lần đầu áp dụng các ngưỡng riêng đồng thời; các lần sau tăng offset 10 µs. Giới hạn xung lớn nhất là 2000 µs. |
-| `-` hoặc `_` | Giảm xung 10 µs; chế độ riêng dừng tại 1000 µs, còn chế độ `a` dừng cả bốn khi đã về ngưỡng khởi động hoặc thấp hơn một bước. |
-| `0` hoặc phím cách | Dừng tất cả motor ngay lập tức. |
+| `a` / `s` | Chọn thử cả bốn / thử riêng. Đổi lựa chọn khi đang ARM sẽ dừng và khóa motor. |
+| `1`–`4` | Chọn motor thử riêng. Đổi lựa chọn khi đang ARM sẽ dừng và khóa motor. |
+| `.` | Heartbeat; không tự chạy motor. |
+| `A` | ARM khi đã có heartbeat mới. Chưa tăng xung cho đến khi nhận lệnh `+`. |
+| `+` hoặc `=` | Chỉ khi ARM: lần đầu áp dụng ngưỡng đã đo; các lần sau tăng 10 µs. Giới hạn xung lớn nhất là 2000 µs. |
+| `-` hoặc `_` | Chỉ khi ARM: giảm xung 10 µs; chế độ riêng dừng tại 1000 µs, còn chế độ `a` dừng cả bốn khi đã về ngưỡng khởi động hoặc thấp hơn một bước. |
+| `K` / `k` / `0` / phím cách | STOP ưu tiên, đưa cả bốn kênh về xung dừng và khóa đến khi ARM lại. |
 
-Khi khởi động, firmware giữ xung tối thiểu 1000 µs trong 2 giây để ESC arm; sau đó UART báo `UAV UART READY`. Lần khởi động đầu tiên ở chế độ `ALL` áp dụng các ngưỡng đo đồng thời để giảm độ trễ giữa các motor; những lần tăng/giảm tiếp theo dùng ramp tối đa 5 µs mỗi 5 ms lên và 10 µs mỗi 5 ms xuống. Lệnh dừng khẩn cấp đặt ngay tất cả đầu ra về 1000 µs. Telemetry mỗi 250 ms hiển thị xung thực tế/mục tiêu (µs) của motor đang chọn hoặc cả bốn motor ở chế độ `ALL`. Các ngưỡng riêng ở chế độ bench là số đo thực nghiệm, không bảo đảm cùng RPM/lực đẩy và **không dùng để bay**.
+Khi khởi động, firmware giữ xung tối thiểu 1000 µs trong 2 giây để ESC nhận mức dừng; sau đó UART báo `UAV UART READY`. Lần tăng ga đầu ở chế độ `ALL` dùng các ngưỡng đo M1=1165, M2=1150, M3=1165, M4=1343 µs; những lần tăng/giảm tiếp theo dùng ramp tối đa 5 µs mỗi 5 ms lên và 10 µs mỗi 5 ms xuống. Telemetry mỗi 250 ms hiển thị `ARM`/`OFF` và xung hiện tại/mục tiêu trong phần mềm, không phải xung đo ở chân hay RPM. Các ngưỡng riêng ở chế độ bench là số đo thực nghiệm, không bảo đảm cùng RPM/lực đẩy và **không dùng để bay**.
 
 Cấu hình clock hiện tại trong `system_stm32f10x.c` giả định thạch anh HSE 8 MHz để chạy CPU ở 72 MHz. Xác nhận tần số thạch anh trên đúng board và bảo đảm `HSE_VALUE` khớp; `SystemCoreClockUpdate()` tính theo cấu hình, không đo tần số thạch anh thực tế. Tín hiệu ESC phải là ngõ vào tương thích mức logic 3,3 V; không để tín hiệu bị kéo lên 5 V hoặc bị ESC đẩy ngược vào GPIO. Điện trở nối tiếp 100–330 Ω có thể giúp hạn chế dòng xung, nhưng không thay thế mạch chuyển mức/bảo vệ nếu tín hiệu vượt mức cho phép. Đi dây GND tín hiệu chung và tránh cho dòng motor công suất chạy qua đường mass logic. **Tháo toàn bộ cánh quạt, cố định khung và sẵn sàng ngắt pin trước khi cấp nguồn hoặc gửi lệnh chạy.** ESC MAMBA F40 MK2 không có BEC; dùng nguồn phù hợp riêng cho STM32/Raspberry Pi.
 
 ## 7. Chế độ cân bằng (`APP_MODE_FLIGHT`)
 
-**Tháo toàn bộ cánh quạt khi thử lần đầu.** Khi chỉnh PID, gắn UAV lên giá có trục quay một chiều trước khi thử bay.
+**Tháo toàn bộ cánh quạt và ngắt nguồn ESC khi kiểm tra logic hoặc dùng ST-Link để debug.** Breakpoint có thể dừng CPU nhưng không dừng bộ định thời PWM; khi đó lệnh STOP qua UART không được xử lý.
 
-- **Vòng điều khiển 500 Hz:** đọc ICM, lọc thông thấp gyro (PT1 80 Hz), lọc Mahony ra Roll/Pitch, rồi PID tầng (góc → tốc độ góc → mixer Quad X). PWM ESC chạy ở 400 Hz.
-- **Thứ tự motor:** M1 trước-phải, M2 trước-trái, M3 sau-phải, M4 sau-trái (mục 1.2). Chiều quay cánh khai báo trong `flight_Cfg.h` (mặc định kiểu "props in").
-- **An toàn:**
-  - Chỉ ARM khi ga = 0 và góc nghiêng < 20°.
-  - Phím cách, `0` hoặc `K` cắt motor ngay.
-  - Tự DISARM khi nghiêng quá 60° (lật), khi lỗi đọc ICM, hoặc khi ga bằng 0 quá 15 s.
-  - Có thể bật failsafe mất UART (`FLIGHT_LINK_TIMEOUT_MS`) khi điều khiển bằng Raspberry Pi.
+- Firmware vẫn mặc định build `APP_MODE_SENSOR_TEST`. Khi chọn `APP_MODE_FLIGHT`, cấu hình ban đầu trong [flight_Cfg.h](../firmware/src/app/flight_Cfg.h) là `FLIGHT_ALLOW_MOTOR_ARM = 0` (chỉ thử DRY-RUN) và `FLIGHT_ALLOW_STEERING = 0` (roll, pitch và tốc độ yaw đặt đều bằng 0). Tắt lệnh điều hướng **không** tắt hiệu chỉnh roll/pitch/yaw của PID.
+- ICM tạo mẫu ở 500 Hz. Firmware thăm dò cờ dữ liệu mới khoảng mỗi 1 ms và chỉ cập nhật Mahony, PID và mixer khi có mẫu mới. Xung PWM của ESC chạy ở 400 Hz; TIM2 chốt cả bốn xung của một bộ lệnh vào cùng khung. Mỗi motor dùng cùng một dải xung; mixer giảm phần hiệu chỉnh theo cùng tỷ lệ khi không còn đủ biên, thay vì cắt riêng từng motor.
+- Ga chung tăng có giới hạn tốc độ; PID tăng dần quyền hiệu chỉnh từ idle thay vì bật đột ngột ở một mức ga. Telemetry `thr` báo ga yêu cầu/ga sau giới hạn tốc độ; `gap_max` báo khoảng cách lớn nhất giữa các mẫu IMU đã dùng kể từ dòng trước. STOP không qua giới hạn tốc độ.
+- **Điều kiện ARM:** ngoài cấu hình cho phép ARM, cần hiệu chuẩn gyro thành công, có mẫu IMU mới và dữ liệu gia tốc gần 1 g, roll/pitch trong 20°, ga bằng 0 và heartbeat còn hiệu lực. Vòng điều khiển DISARM nếu không có mẫu mới 20 ms; SysTick cũng ngắt nếu không có bản cập nhật PWM trong 25 ms khi CPU vẫn phục vụ ngắt. Lỗi RX, mất heartbeat, nghiêng quá giới hạn đủ lâu hoặc ga bằng 0 quá 15 s cũng sẽ DISARM. DISARM là **đưa xung về mức dừng**, không phải hạ cánh tự động.
+- **Thứ tự motor:** M1 trước-phải, M2 trước-trái, M3 sau-phải, M4 sau-trái (mục 1.2). Chiều quay khai báo trong [flight_Cfg.h](../firmware/src/app/flight_Cfg.h) (mặc định kiểu “props in”).
 
 | Lệnh | Tác dụng |
 |---|---|
-| `A` | ARM |
-| phím cách / `0` / `K` | DISARM ngay |
-| `+` / `-` / `m` | Ga ±1% / ga = 0 |
-| `w` `s` / `a` `d` / `q` `e` / `x` | Góc pitch / góc roll / tốc độ yaw đặt / đưa về 0 |
-| `T` | DRY-RUN: tính mixer nhưng không quay motor |
-| `c` / `l` / `z` | Hiệu chuẩn gyro / accel / đặt độ cao 0 m |
-| `#RP kp ki kd`, `#Y kp ki kd`, `#A kp`, `#?` | Chỉnh hoặc xem PID qua UART (nhấn Enter để gửi) |
+| `.` | Heartbeat; gửi định kỳ sau `FLIGHT UART READY`. |
+| `A` | Yêu cầu ARM; bị khóa trong cấu hình DRY-RUN mặc định. |
+| `K` / `k` / `0` / phím cách | STOP và khóa motor. Trong dòng PID lúc DISARM, `0` và phím cách vẫn là ký tự nhập liệu. |
+| `+` / `-` / `m` | Ga ±1% / ga = 0. Khi ARM, ga 0 vẫn có xung idle; `m` không thay cho STOP. |
+| `w` `s` / `a` `d` / `q` `e` / `x` | Chỉ khi `FLIGHT_ALLOW_STEERING = 1`: đổi góc pitch / roll / tốc độ yaw đặt, hoặc đưa các giá trị đặt về 0. |
+| `T` | DRY-RUN: tính và hiển thị xung dự kiến, không ra lệnh quay motor. |
+| `c` / `l` / `z` | Hiệu chuẩn gyro khi giữ yên / hiệu chuẩn accel khi đặt phẳng / đặt lại mốc độ cao khi BMP có mẫu hợp lệ. |
+| `#RP kp ki kd`, `#Y kp ki kd`, `#A kp`, `#?` | Chỉnh hoặc xem PID khi DISARM (nhấn Enter để gửi). Dấu chấm trong giá trị PID không phải heartbeat. Các giới hạn nhập không bảo đảm bộ hệ số ổn định trên khung thật. |
 
-Trước khi cấp pin và quay motor, bật `T` và nghiêng UAV bằng tay để kiểm tra mixer: phía bị hạ thấp phải có xung motor tăng lên. Chỉnh PID theo thứ tự: tăng `RP kp` tới khi bắt đầu dao động rồi giảm khoảng 30%; tăng `kd` để giảm vọt lố; sau đó tăng `ki` để hết trôi. Giá trị trong `flight_Cfg.h` chỉ là điểm khởi đầu an toàn.
+### Kiểm tra lần lượt, chưa cần bay
+
+1. Trong `SENSOR_TEST`, kiểm tra dữ liệu IMU và chiều các trục. Đặt thân nằm ngang khi hiệu chuẩn accel; nếu gyro báo chưa hiệu chuẩn, đặt khung đứng yên rồi thử lại với `c` trong `FLIGHT`.
+2. Chọn `APP_MODE_FLIGHT`, giữ khóa ARM, giữ nguồn ESC ngắt và bật `T`. Đợi `IMU=OK`. Nhấc mũi lên thì hai motor sau phải được yêu cầu tăng so với hai motor trước; hạ bên phải thì hai motor phải phải tăng so với hai motor trái. Nhấn `K` để kết thúc. Đây là kiểm tra **chiều phản hồi** từ dữ liệu và xung dự kiến, không phải kiểm tra lực đẩy.
+3. Trước khi cân nhắc cho phép ARM, xác nhận đúng dây, thứ tự, chiều quay từng motor và dải xung của ESC trên khung thật, với cánh đã tháo. Đặc biệt kiểm tra sự chênh lệch ngưỡng bắt đầu quay của M4. Không lấy các xung đo ở `MOTOR_BENCH` làm bù lực đẩy. Xung bằng nhau cũng không chứng minh lực đẩy bằng nhau; nếu phản ứng còn lệch rõ, xử lý phần cứng/ESC trước khi thử với cánh. Không đổi gain chỉ dựa vào DRY-RUN.
+
+`h` chỉ là độ cao tương đối để quan sát và hiện `NA` nếu thiếu mốc hoặc dữ liệu IMU/BMP không còn mới. Chế độ này **chưa tự giữ độ cao hay vị trí ngang**. Giai đoạn tiếp theo là đo độ cao/tốc độ đứng đủ tin cậy và kiểm tra ga treo trên khung đã ổn định. Muốn đứng yên không trôi ngang còn cần tham chiếu vị trí/vận tốc ngang, chẳng hạn optical flow kết hợp cảm biến khoảng cách khi bay thấp trong nhà, hoặc GNSS ngoài trời.

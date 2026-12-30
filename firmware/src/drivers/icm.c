@@ -11,8 +11,8 @@
 #define ICM_INT_GPIO_PORT   GPIOB
 #define ICM_INT_GPIO_PIN    GPIO_Pin_1       /* PB1 / INT_IMU */
 
-#define ICM_INT_PIN_CFG_VALUE 0x30U   /* active high, push-pull, latched,
-                                         cleared by any register read   */
+#define ICM_INT_PIN_CFG_VALUE 0x20U   /* active high, push-pull, latched,
+                                         cleared by reading INT_STATUS */
 #define ICM_INT_DATA_RDY      0x01U
 
 static uint8_t icm_initialized;
@@ -151,7 +151,7 @@ static uint8_t ICM_WaitDataReady(uint32_t timeout_us)
     do
     {
         if ((ICM_ReadRegisters(ICM_REG_INT_STATUS, &status, 1U) != 0U) &&
-            ((status & ICM_INT_DATA_RDY) != 0U))
+            (status != 0xFFU) && ((status & ICM_INT_DATA_RDY) != 0U))
         {
             return 1U;
         }
@@ -194,8 +194,8 @@ static uint8_t ICM_AverageRaw(uint16_t samples,
 
     for (count = 0U; count < samples; count++)
     {
-        (void)ICM_WaitDataReady(5000U);
-        if (ICM_ReadRawSample(accel, gyro) == 0U)
+        if ((ICM_WaitDataReady(5000U) == 0U) ||
+            (ICM_ReadRawSample(accel, gyro) == 0U))
         {
             return 0U;
         }
@@ -391,6 +391,33 @@ ICM_Status_t ICM_Read(ICM_Data_t *data)
     return ICM_OK;
 }
 
+ICM_Status_t ICM_ReadFresh(ICM_Data_t *data)
+{
+    uint8_t buffer[1U + ICM_OUTPUT_DATA_BYTES];
+
+    if (data == 0)
+    {
+        return ICM_ERR_ARGUMENT;
+    }
+    if (icm_initialized == 0U)
+    {
+        return ICM_ERR_NOT_INITIALIZED;
+    }
+    /* INT_STATUS is immediately followed by the sample registers. Read both
+     * in one burst; INT_STATUS is read-to-clear in our configuration. */
+    if ((ICM_ReadRegisters(ICM_REG_INT_STATUS, buffer, sizeof(buffer)) == 0U) ||
+        (buffer[0] == 0xFFU))
+    {
+        return ICM_ERR_BUS;
+    }
+    if ((buffer[0] & ICM_INT_DATA_RDY) == 0U)
+    {
+        return ICM_ERR_NO_DATA;
+    }
+    ICM_ConvertBuffer(&buffer[1], data);
+    return ICM_OK;
+}
+
 ICM_Status_t ICM_ReadRegister(uint8_t reg, uint8_t *value)
 {
     if (value == 0)
@@ -582,7 +609,10 @@ static ICM_Status_t ICM_CollectStats(uint16_t samples, uint8_t use_gyro,
 
     for (count = 0U; count < samples; count++)
     {
-        (void)ICM_WaitDataReady(5000U);
+        if (ICM_WaitDataReady(5000U) == 0U)
+        {
+            return ICM_ERR_TIMEOUT;
+        }
         if (ICM_ReadRawSample(accel, gyro) == 0U)
         {
             return ICM_ERR_BUS;
@@ -638,6 +668,9 @@ ICM_Status_t ICM_CalibrateAccelLevel(uint16_t samples,
                                      ICM_CalResult_t *result)
 {
     ICM_Status_t status = ICM_CollectStats(samples, 0U, result);
+    float z_abs;
+    float horizontal_limit;
+    float horizontal_sq;
     uint8_t axis;
 
     if (status != ICM_OK)
@@ -651,9 +684,14 @@ ICM_Status_t ICM_CalibrateAccelLevel(uint16_t samples,
             return ICM_ERR_MOTION;
         }
     }
-    if (fabsf(result->mean[2]) < 0.8f)
+    z_abs = fabsf(result->mean[2]);
+    horizontal_limit = z_abs * ICM_ACCEL_CAL_MAX_TILT_TAN;
+    horizontal_sq = result->mean[0] * result->mean[0] +
+                    result->mean[1] * result->mean[1];
+    if (!(z_abs >= 0.8f && z_abs <= 1.2f &&
+          horizontal_sq <= horizontal_limit * horizontal_limit))
     {
-        return ICM_ERR_ARGUMENT;          /* Z axis is not vertical */
+        return ICM_ERR_ARGUMENT;          /* not level and near 1 g */
     }
 
     result->bias[0] = result->mean[0];
@@ -790,6 +828,7 @@ const char *ICM_StatusString(ICM_Status_t status)
         case ICM_ERR_SELFTEST:        return "ERR_SELFTEST";
         case ICM_ERR_MOTION:          return "ERR_MOTION (board dang rung/di chuyen)";
         case ICM_ERR_TIMEOUT:         return "ERR_TIMEOUT";
+        case ICM_ERR_NO_DATA:         return "ERR_NO_DATA";
         default:                      return "ERR_UNKNOWN";
     }
 }

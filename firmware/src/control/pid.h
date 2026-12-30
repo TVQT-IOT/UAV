@@ -34,8 +34,11 @@ void PID_Init(PID_t *pid, float kp, float ki, float kd,
               float integral_limit, float output_limit, float d_cutoff_hz);
 void PID_SetGains(PID_t *pid, float kp, float ki, float kd);
 void PID_Reset(PID_t *pid);
-/* allow_integral = 0 freezes the integrator (e.g. on the ground). */
+/* allow_integral = 0 clears and disables the integrator. */
 float PID_Update(PID_t *pid, float setpoint, float measurement, float dt,
                  uint8_t allow_integral);
+/* Reject this step's integral increment if it pushes farther into a mixer limit. */
+uint8_t PID_RejectIntegralIfLimited(PID_t *pid, float previous_integral,
+                                    float applied_output);
 
 #endif

@@ -10,8 +10,8 @@
 #include "uart_Cfg.h"
 
 /*
- * APP_MODE_MOTOR_BENCH: chuong trinh thu motor/ESC (giu nguyen tu main1.c).
- * Lenh qua UART: a / s / 1-4 / + / - / 0 / phim cach (xem DOCS.md muc 6).
+ * APP_MODE_MOTOR_BENCH: chuong trinh thu motor/ESC.
+ * Lenh UART: a / s / 1-4, . de giu lien lac, A de ARM, + / -, K/0/space de STOP.
  */
 
 /* Enable components for bench testing (keep propellers REMOVED!) */
@@ -27,7 +27,7 @@
 
 #if (BENCH_SAFE_MAX_PULSE_US < BENCH_SAFE_MIN_PULSE_US) || \
     (BENCH_SAFE_MAX_PULSE_US > MOTOR_PWM_MAX_PULSE_US)
-#error Bench pulse limits must fit the motor driver's PWM range
+#error Bench pulse limits must fit the motor PWM range
 #endif
 
 /* Non-blocking task polling intervals */
@@ -57,6 +57,7 @@ static uint16_t g_motor_target_pulse_us[MOTOR_COUNT] =
     MOTOR_PWM_STOP_PULSE_US,
     MOTOR_PWM_STOP_PULSE_US
 };
+static uint8_t g_motor_armed;
 static const uint16_t g_motor_all_start_pulse_us[MOTOR_COUNT] =
 {
     MOTOR_BENCH_M1_START_PULSE_US,
@@ -74,18 +75,62 @@ static uint16_t g_motor_all_offset_us;
 volatile uint8_t g_uart_status = UART_ERR_NOT_INITIALIZED;
 #endif
 
-#if TEST_MOTOR
-static void Motor_EmergencyStopAll(void)
+#if TEST_MOTOR && TEST_UART
+static void Bench_ResetTargets(void)
 {
     uint8_t channel;
 
-    Motor_Stop();
     for (channel = 0U; channel < MOTOR_COUNT; channel++)
     {
         g_motor_target_pulse_us[channel] = MOTOR_PWM_STOP_PULSE_US;
     }
     g_motor_all_started = 0U;
     g_motor_all_offset_us = 0U;
+}
+
+static uint8_t Bench_IsStopKey(char command)
+{
+    return (uint8_t)((command == 'K') || (command == 'k') ||
+                     (command == '0') || (command == ' '));
+}
+
+static void Bench_Disarm(const char *reason)
+{
+    uint8_t was_armed = g_motor_armed;
+
+    Motor_Disarm();
+    UART_DiscardRx();
+    g_motor_armed = 0U;
+    Bench_ResetTargets();
+    if (was_armed != 0U)
+    {
+        UART_WriteString("\r\n*** BENCH STOP: ");
+        UART_WriteString(reason);
+        UART_WriteString(" ***\r\n");
+    }
+}
+
+static uint8_t Bench_ServiceStop(void)
+{
+    uint8_t events = UART_TakeControlRxEvents();
+
+    if ((events & UART_RX_EVENT_STOP) != 0U)
+    {
+        Bench_Disarm("lenh STOP UART");
+    }
+    else if ((events & UART_RX_EVENT_ERROR) != 0U)
+    {
+        Bench_Disarm("loi RX UART");
+    }
+    else if ((g_motor_armed != 0U) && (Motor_IsArmed() == 0U))
+    {
+        Bench_Disarm("mat heartbeat UART");
+    }
+    else
+    {
+        return 0U;
+    }
+    return 1U;
 }
 #endif
 
@@ -132,48 +177,65 @@ static UART_Status_t UART_WriteComponentStatus(const char *name,
 #endif
 
 #if TEST_MOTOR
-static void UART_ProcessMotorCommand(char command)
+static void UART_ProcessMotorCommand(char command, uint32_t received_ms)
 {
     uint16_t target_pulse_us;
     uint8_t channel;
-    uint8_t start_pulse_immediately;
+    uint8_t start_pulse_immediately = 0U;
 
     if (g_motor_initialized == 0U)
     {
         return;
     }
-    start_pulse_immediately = 0U;
-
-    /* '0' or Spacebar triggers instant motor cut */
-    if ((command == '0') || (command == ' '))
+    if (Bench_IsStopKey(command) != 0U)
     {
-        Motor_EmergencyStopAll();
-        g_motor_status = MOTOR_OK;
+        Bench_Disarm("lenh STOP UART");
+        return;
+    }
+    if (command == '.')
+    {
+        Motor_Heartbeat(received_ms);
+        return;
+    }
+    if (command == 'A')
+    {
+        if (g_motor_armed == 0U)
+        {
+            Motor_Status_t status = Motor_TryArm(received_ms);
+
+            if (status == MOTOR_OK)
+            {
+                g_motor_armed = 1U;
+                g_motor_status = MOTOR_OK;
+                UART_WriteString("\r\n*** BENCH ARM: K/0/space = STOP ***\r\n");
+            }
+            else
+            {
+                UART_WriteString((status == MOTOR_ERR_STOP_HOLD) ?
+                                 "ARM bi tu choi: dang giu STOP, gui A lai.\r\n" :
+                                 "ARM bi tu choi: gui heartbeat moi (.) roi A.\r\n");
+            }
+        }
         return;
     }
 
-    if (command == 'a')
+    if ((command == 'a') || (command == 's') ||
+        ((command >= '1') && (command <= '4')))
     {
-        Motor_EmergencyStopAll();
-        g_motor_test_all = 1U;
+        if (g_motor_armed != 0U)
+        {
+            Bench_Disarm("doi kenh/mode");
+        }
+        g_motor_test_all = (uint8_t)(command == 'a');
+        if ((command >= '1') && (command <= '4'))
+        {
+            g_motor_selected_channel = (Motor_Channel_t)(command - '1');
+        }
         g_motor_status = MOTOR_OK;
         return;
     }
-
-    if (command == 's')
+    if ((g_motor_armed == 0U) || (Motor_IsArmed() == 0U))
     {
-        Motor_EmergencyStopAll();
-        g_motor_test_all = 0U;
-        g_motor_status = MOTOR_OK;
-        return;
-    }
-
-    if ((command >= '1') && (command <= '4'))
-    {
-        Motor_EmergencyStopAll();
-        g_motor_test_all = 0U;
-        g_motor_selected_channel = (Motor_Channel_t)(command - '1');
-        g_motor_status = MOTOR_OK;
         return;
     }
 
@@ -208,7 +270,8 @@ static void UART_ProcessMotorCommand(char command)
             }
             if (g_motor_all_offset_us <= BENCH_SAFE_STEP_US)
             {
-                Motor_EmergencyStopAll();
+                Motor_Stop();
+                Bench_ResetTargets();
                 g_motor_status = MOTOR_OK;
                 return;
             }
@@ -320,8 +383,9 @@ static UART_Status_t UART_WriteTelemetryHeader(void)
     if (result == UART_OK)
     {
         result = UART_WriteString(
-            "Motor bench | lenh: a s 1-4 + - 0/space | PWM 50Hz\r\n"
-            "Format: tick_ms | M:status ALL/CHn pulse_us thuc te/muc tieu\r\n");
+            "BENCH 50 Hz: chon a/s/1-4, gui . dinh ky va A de ARM.\r\n"
+            "K/0/space = STOP. Chi + / - khi ARM.\r\n"
+            "Format: tick_ms | M:status ARM/OFF ALL/CHn pulse_us hien tai/muc tieu\r\n");
     }
 #endif
     return result;
@@ -501,6 +565,10 @@ static UART_Status_t UART_WriteTelemetry(void)
     }
     if (result == UART_OK)
     {
+        result = UART_WriteString((Motor_IsArmed() != 0U) ? " ARM" : " OFF");
+    }
+    if (result == UART_OK)
+    {
         result = UART_WriteString((g_motor_test_all != 0U) ? " ALL " : " CH");
     }
     if (g_motor_test_all != 0U)
@@ -600,25 +668,21 @@ void MotorBench_Run(void)
     if (g_motor_initialized != 0U)
     {
         g_motor_status = (uint8_t)Motor_Arm();
-        if (g_motor_status == MOTOR_OK)
-        {
-            Motor_EmergencyStopAll();
-        }
-        else
-        {
-            g_motor_initialized = 0U;
-        }
+        g_motor_initialized = (uint8_t)(g_motor_status == MOTOR_OK);
     }
 #endif
 
 #if TEST_UART
     Board_DelayMs(100U);
-    g_uart_status = (uint8_t)UART_WriteString(
-        "UAV UART READY | USART1 115200 8-N-1\r\n");
-    if (g_uart_status == UART_OK)
-    {
-        g_uart_status = (uint8_t)UART_WriteTelemetryHeader();
-    }
+    g_uart_status = (uint8_t)UART_WriteTelemetryHeader();
+    UART_Flush();
+#if TEST_MOTOR
+    Motor_Disarm();
+    UART_EnableControlRx(Bench_IsStopKey, Motor_Disarm);
+#else
+    UART_DiscardRx();
+#endif
+    g_uart_status = (uint8_t)UART_WriteString("UAV UART READY\r\n");
 #endif
 
     for (;;)
@@ -632,7 +696,30 @@ void MotorBench_Run(void)
 #endif
 #if TEST_UART
         static uint32_t last_telemetry_tick;
-        char command;
+        uint8_t budget;
+
+        for (budget = 0U; budget < UART_CONTROL_RX_BUDGET; budget++)
+        {
+            char command;
+            uint32_t received_ms;
+
+#if TEST_MOTOR
+            if (Bench_ServiceStop() != 0U)
+            {
+                break;
+            }
+#endif
+            if (UART_TryReadTimedChar(&command, &received_ms) != UART_OK)
+            {
+                break;
+            }
+#if TEST_MOTOR
+            UART_ProcessMotorCommand(command, received_ms);
+#endif
+        }
+#if TEST_MOTOR
+        (void)Bench_ServiceStop();
+#endif
 #endif
 
 #if TEST_ICM
@@ -659,23 +746,6 @@ void MotorBench_Run(void)
 #endif
 
 #if TEST_UART
-        do
-        {
-            g_uart_status = (uint8_t)UART_TryReadChar(&command);
-            if (g_uart_status == UART_OK)
-            {
-#if TEST_MOTOR
-                UART_ProcessMotorCommand(command);
-#endif
-            }
-        }
-        while (g_uart_status == UART_OK);
-
-        if (g_uart_status == UART_ERR_NO_DATA)
-        {
-            g_uart_status = UART_OK;
-        }
-
         if ((uint32_t)(current_tick - last_telemetry_tick) >=
             BENCH_TELEMETRY_INTERVAL_MS)
         {

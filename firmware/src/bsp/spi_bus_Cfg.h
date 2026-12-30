@@ -4,9 +4,9 @@
 /*
  * Theo circuit diagram.svg: ICM-20602 va BMP388 dung chung SPI1
  *   PA5 = SCK, PA6 = MISO, PA7 = MOSI, PB12 = CS_IMU, PB0 = CS_BARO.
- * Phan cung cu co the noi BMP388 vao SPI2: PB13 = SCK, PB14 = MISO,
- * PB15 = MOSI (CS van la PB0). Che do SENSOR_TEST tu do (SPI SCAN) va in
- * ra cau hinh dung; sua mac dinh duoi day cho khop de che do FLIGHT dung.
+ * NRF_RX dung tuyen cam bien co dinh ben duoi, khong do SPI khi khoi dong.
+ * nRF24L01 dung SPI2: PB13 = SCK, PB14 = MISO, PB15 = MOSI,
+ * PB8 = CE va PB9 = CSN. Uu tien de ca hai cam bien tren SPI1.
  *
  * Port: SPI_BUS_PORT_SPI1 / SPI_BUS_PORT_SPI2
  * Mode: SPI_BUS_MODE_0 (CPOL=0,CPHA=0) / SPI_BUS_MODE_3 (CPOL=1,CPHA=1)

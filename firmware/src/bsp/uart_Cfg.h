@@ -10,5 +10,6 @@
 #define UART_RX_BUFFER_SIZE        128U
 #define UART_PRINTF_BUFFER_SIZE    256U
 #define UART_IRQ_PRIORITY          1U
+#define UART_CONTROL_RX_BUDGET     16U
 
 #endif

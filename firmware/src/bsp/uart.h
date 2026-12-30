@@ -13,8 +13,20 @@ typedef enum
     UART_ERR_NO_DATA
 } UART_Status_t;
 
+#define UART_RX_EVENT_STOP  0x01U
+#define UART_RX_EVENT_ERROR 0x02U
+
+typedef uint8_t (*UART_IsStopKey_t)(char character);
+typedef void (*UART_OnStop_t)(void);
+
 UART_Status_t UART_Init(uint32_t baud_rate);
+/* Both callbacks execute in the RX interrupt and must not block. */
+void UART_EnableControlRx(UART_IsStopKey_t is_stop_key, UART_OnStop_t on_stop);
+/* Acknowledge a STOP/RX fault and discard input received before acknowledgement. */
+uint8_t UART_TakeControlRxEvents(void);
+void UART_DiscardRx(void);
 UART_Status_t UART_TryReadChar(char *character);
+UART_Status_t UART_TryReadTimedChar(char *character, uint32_t *received_ms);
 UART_Status_t UART_WriteChar(char character);
 UART_Status_t UART_WriteString(const char *text);
 UART_Status_t UART_WriteUInt32(uint32_t value);

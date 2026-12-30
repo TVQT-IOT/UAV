@@ -12,7 +12,8 @@ typedef enum
     ICM_ERR_ARGUMENT,
     ICM_ERR_SELFTEST,
     ICM_ERR_MOTION,
-    ICM_ERR_TIMEOUT
+    ICM_ERR_TIMEOUT,
+    ICM_ERR_NO_DATA
 } ICM_Status_t;
 
 typedef enum
@@ -74,6 +75,8 @@ ICM_Status_t ICM_Init(void);
 ICM_Status_t ICM_Configure(const ICM_Config_t *config);
 void ICM_GetConfig(ICM_Config_t *config);
 ICM_Status_t ICM_Read(ICM_Data_t *data);
+/* Nonblocking: ICM_ERR_NO_DATA if the sensor has not produced a new sample. */
+ICM_Status_t ICM_ReadFresh(ICM_Data_t *data);
 uint8_t ICM_GetWhoAmI(void);
 uint8_t ICM_IsExactId(void);
 uint8_t ICM_IsKnownId(void);      /* ICM-20602 or a listed compatible part */
@@ -86,7 +89,7 @@ float ICM_GetSampleRateHz(void);
 ICM_Status_t ICM_ReadRegister(uint8_t reg, uint8_t *value);
 ICM_Status_t ICM_WriteRegister(uint8_t reg, uint8_t value);
 
-/* Data-ready interrupt on INT pin (PB1). Latched, cleared by any read. */
+/* Data-ready interrupt on INT pin (PB1). Latched until INT_STATUS is read. */
 ICM_Status_t ICM_EnableDataReadyInt(uint8_t enable);
 ICM_Status_t ICM_ReadIntStatus(uint8_t *status);
 uint8_t ICM_IntPinIsHigh(void);

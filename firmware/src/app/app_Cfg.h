@@ -1,20 +1,14 @@
 #ifndef APP_CFG_H
 #define APP_CFG_H
 
-/*
- * Chon che do firmware truoc khi Build/nap (chi doi 1 dong APP_MODE):
- *
- *   APP_MODE_SENSOR_TEST : Kiem tra toan bo chuc nang ICM-20602 + BMP388,
- *                          xuat ket qua ra Hercules (115200 8-N-1).
- *                          Motor luon giu 1000 us (dung).
- *   APP_MODE_MOTOR_BENCH : Chuong trinh thu motor/ESC cu (lenh a/s/1-4/+/-/0).
- *   APP_MODE_FLIGHT      : Bo dieu khien can bang (Mahony + PID tang).
- *                          THAO CANH khi thu lan dau.
- */
+/* NRF_RX uses the flight PWM profile. Keil selects RX or TX by target;
+ * the UART and diagnostic applications are not part of either build. */
 #define APP_MODE_SENSOR_TEST  1
 #define APP_MODE_MOTOR_BENCH  2
 #define APP_MODE_FLIGHT       3
 
-#define APP_MODE              APP_MODE_SENSOR_TEST
+#ifndef APP_MODE
+#define APP_MODE              APP_MODE_FLIGHT
+#endif
 
 #endif
